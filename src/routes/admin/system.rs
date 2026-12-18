@@ -151,7 +151,13 @@ fn disk_free_bytes(music_dir: &Path) -> u64 {
             }
         }
     }
-    #[allow(unreachable_code)]
+    #[cfg(windows)]
+    {
+        // Bytes available to this caller — the f_bavail / Python `free` value.
+        if let Some((_, avail, _)) = crate::util::win32::disk_usage(music_dir) {
+            return avail;
+        }
+    }
     0
 }
 
@@ -308,6 +314,7 @@ async fn server_info(
 }
 
 /// Python psutil branch: `Xd Yh Zm` from /proc uptime − process start.
+#[cfg(unix)]
 fn process_uptime_string() -> Option<String> {
     let uptime_text = std::fs::read_to_string("/proc/uptime").ok()?;
     let sys_up: f64 = uptime_text.split_whitespace().next()?.parse().ok()?;
@@ -321,6 +328,21 @@ fn process_uptime_string() -> Option<String> {
     if up < 0.0 {
         return None;
     }
+    format_uptime(up)
+}
+
+/// Same `Xd Yh Zm` shape on Windows, from the process creation time.
+#[cfg(windows)]
+fn process_uptime_string() -> Option<String> {
+    let p = crate::util::win32::process_stats()?;
+    let up = crate::util::win32::unix_now() - p.creation_unix;
+    if up < 0.0 {
+        return None;
+    }
+    format_uptime(up)
+}
+
+fn format_uptime(up: f64) -> Option<String> {
     let secs = up as i64;
     let days = secs / 86400;
     let hours = (secs % 86400) / 3600;
@@ -329,11 +351,19 @@ fn process_uptime_string() -> Option<String> {
 }
 
 /// Python `platform.platform()` ≈ `Linux-<release>-<arch>`.
+#[cfg(unix)]
 fn platform_string() -> String {
     let release = std::fs::read_to_string("/proc/sys/kernel/osrelease")
         .map(|s| s.trim().to_string())
         .unwrap_or_else(|_| "unknown".into());
     format!("Linux-{release}-{}", std::env::consts::ARCH)
+}
+
+/// Python `platform.platform()` on Windows ≈ `Windows-11-10.0.26200-SP0`
+/// (registry-derived — `GetVersionExW` lies without a compat manifest).
+#[cfg(windows)]
+fn platform_string() -> String {
+    crate::util::win32::windows_release()
 }
 
 /// Python: `subprocess.run(["yt-dlp", "--version"], timeout=5)`.

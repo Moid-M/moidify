@@ -287,7 +287,11 @@ async fn admin_server_info_shape() {
     ] {
         assert!(json.get(key).is_some(), "missing {key}: {json}");
     }
-    assert!(json["platform"].as_str().unwrap().starts_with("Linux-"));
+    // Python parity: the prefix follows the OS (`Linux-…` / `Windows-…`).
+    let plat = json["platform"].as_str().unwrap();
+    let os = std::env::consts::OS;
+    let expected = format!("{}-", os[..1].to_uppercase() + &os[1..]);
+    assert!(plat.starts_with(&expected), "{json}");
 }
 
 #[tokio::test]
@@ -796,6 +800,156 @@ async fn admin_upload_size_limit() {
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{json}");
     assert_eq!(json["detail"], "File too large (max 0.0 GB)");
     assert!(!t.music_dir.join("big.mp3").exists());
+}
+
+// ── Phase 1 fixes: body limit, safe re-upload, WMA/opus ───────────────────────
+
+#[tokio::test]
+async fn admin_upload_accepts_files_over_2mb() {
+    let t = test_app().await;
+    let app = t.router();
+    let token = setup_admin(app).await;
+    // ~3 MB, ID3-prefixed (passes the magic sniff; lofty falls back to
+    // filename metadata). Axum's default 2 MB body limit rejected this with
+    // 413 before the handler ever ran.
+    let mut bytes = b"ID3".to_vec();
+    bytes.resize(3 * 1024 * 1024, 0);
+    let (status, json) = post_multipart(
+        app,
+        "/api/admin/upload",
+        &token,
+        &[("files", Some("big.mp3"), &bytes)],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    assert_eq!(json["imported"], json!(["big.mp3"]));
+    assert!(t.music_dir.join("big.mp3").is_file());
+}
+
+#[tokio::test]
+async fn admin_upload_json_accepts_large_files() {
+    use base64::Engine;
+    let t = test_app().await;
+    let app = t.router();
+    let token = setup_admin(app).await;
+    let mut data = b"ID3".to_vec();
+    data.resize(3 * 1024 * 1024, 0);
+    let body = json!({
+        "files": [{ "name": "big2.mp3", "data": base64::engine::general_purpose::STANDARD.encode(&data) }]
+    })
+    .to_string();
+    let (status, json) = post_auth(app, "/api/admin/upload-json", &token, Some(&body)).await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    assert_eq!(json["imported"], json!(["big2.mp3"]));
+    assert!(t.music_dir.join("big2.mp3").is_file());
+}
+
+#[tokio::test]
+async fn admin_reupload_preserves_track_row() {
+    let t = test_app().await;
+    let app = t.router();
+    let token = setup_admin(app).await;
+    let bytes = std::fs::read(fixture()).unwrap();
+
+    let (status, json) = post_multipart(
+        app,
+        "/api/admin/upload",
+        &token,
+        &[("files", Some("same.mp3"), &bytes)],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    let dest = t.music_dir.join("same.mp3");
+    let (id1,): (i64,) = sqlx::query_as("SELECT id FROM tracks WHERE file_path = ?")
+        .bind(dest.to_string_lossy().to_string())
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    // Give the row state that must survive a re-upload.
+    sqlx::query("UPDATE tracks SET play_count = 7 WHERE id = ?")
+        .bind(id1)
+        .execute(&t.pool)
+        .await
+        .unwrap();
+
+    // Same name again (replaces the file) — id, play_count and the single
+    // row must survive; no `.prev`/`.part` leftovers.
+    let (status, json) = post_multipart(
+        app,
+        "/api/admin/upload",
+        &token,
+        &[("files", Some("same.mp3"), &bytes)],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    let (id2, play): (i64, i64) =
+        sqlx::query_as("SELECT id, play_count FROM tracks WHERE file_path = ?")
+            .bind(dest.to_string_lossy().to_string())
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+    assert_eq!(id1, id2, "track id must be stable across re-upload");
+    assert_eq!(play, 7, "play_count must be preserved");
+    let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM tracks WHERE file_path = ?")
+        .bind(dest.to_string_lossy().to_string())
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 1, "no duplicate row after re-upload");
+    let leftovers: Vec<String> = std::fs::read_dir(&t.music_dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .filter(|n| n.ends_with(".prev") || n.ends_with(".part"))
+        .collect();
+    assert!(leftovers.is_empty(), "leftover temp files: {leftovers:?}");
+}
+
+#[tokio::test]
+async fn admin_upload_accepts_wma_and_opus() {
+    let t = test_app().await;
+    let app = t.router();
+    let token = setup_admin(app).await;
+    // ASF/WMA header GUID — `.wma` is in UPLOAD_EXTS but the old sniff had
+    // no ASF magic, so every WMA upload was rejected as "invalid audio".
+    let mut wma = b"\x30\x26\xB2\x75\x8E\x66\xCF\x11\xA6\xD9\x00\xAA\x00\x62\xCE\x6C".to_vec();
+    wma.resize(4096, 0);
+    // Ogg container for `.opus` — the extension was missing entirely.
+    let mut opus = b"OggS".to_vec();
+    opus.resize(4096, 0);
+    let (status, json) = post_multipart(
+        app,
+        "/api/admin/upload",
+        &token,
+        &[
+            ("files", Some("legacy.wma"), &wma),
+            ("files", Some("track.opus"), &opus),
+        ],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    assert_eq!(json["imported"], json!(["legacy.wma", "track.opus"]));
+    assert!(t.music_dir.join("legacy.wma").is_file());
+    assert!(t.music_dir.join("track.opus").is_file());
+}
+
+#[tokio::test]
+async fn admin_lyrics_upload_rejects_oversized_file() {
+    let t = test_app().await;
+    let app = t.router();
+    let token = setup_admin(app).await;
+    let dest = t.music_dir.join("lyr.mp3");
+    std::fs::write(&dest, b"ID3dummydata").unwrap();
+    let tid = insert_track(&t.pool, &dest.to_string_lossy()).await;
+    let big = vec![b'x'; 2 * 1024 * 1024];
+    let (status, json) = post_multipart(
+        app,
+        &format!("/api/admin/tracks/{tid}/lyrics-upload"),
+        &token,
+        &[("file", Some("huge.lrc"), &big)],
+    )
+    .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{json}");
 }
 
 // ── Lyrics ops ────────────────────────────────────────────────────────────────

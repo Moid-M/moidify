@@ -21,8 +21,10 @@ static DISK_CACHE: Mutex<DiskCache> = Mutex::new(DiskCache {
     stamp: None,
 });
 
-/// Python `AUDIO_EXTS` in admin.py (no `.opus`, unlike the scanner list).
-const ADMIN_AUDIO_EXTS: [&str; 7] = ["mp3", "flac", "ogg", "m4a", "wav", "aac", "wma"];
+/// Python `AUDIO_EXTS` in admin.py — extended with `.opus` (the scanner and
+/// the upload endpoint both accept it; this list was missing it, so opus
+/// bytes were never counted in the admin disk-usage panel).
+const ADMIN_AUDIO_EXTS: [&str; 8] = ["mp3", "flac", "ogg", "opus", "m4a", "wav", "aac", "wma"];
 
 /// Python `_walk_music_dir()` — total bytes + per-format bytes for audio
 /// files under `music_dir` (recursive, like `os.walk`), cached for 300 s.
@@ -69,9 +71,10 @@ fn walk_recursive(dir: &Path, by_format: &mut BTreeMap<String, u64>) -> u64 {
     total
 }
 
-// ── /proc readers ────────────────────────────────────────────────────────────
+// ── /proc readers (Linux) + Win32 counterparts (Windows) ─────────────────────
 
 /// Python `_read_proc_stat_cpu()` → (total, idle) jiffies since boot.
+#[cfg(unix)]
 fn read_proc_stat_cpu() -> Option<(f64, f64)> {
     let text = std::fs::read_to_string("/proc/stat").ok()?;
     let line = text.lines().next()?;
@@ -90,7 +93,15 @@ fn read_proc_stat_cpu() -> Option<(f64, f64)> {
     Some((vals.iter().sum(), idle))
 }
 
+/// Windows counterpart via `GetSystemTimes` (100 ns ticks; only ratios are
+/// derived from these values, so the unit difference is irrelevant).
+#[cfg(windows)]
+fn read_proc_stat_cpu() -> Option<(f64, f64)> {
+    crate::util::win32::system_times()
+}
+
 /// Python `_read_proc_self_stat()` → (utime+stime, rss_pages, threads, starttime).
+#[cfg(unix)]
 fn read_proc_self_stat() -> Option<(f64, u64, u64, f64)> {
     let text = std::fs::read_to_string("/proc/self/stat").ok()?;
     let parts: Vec<&str> = text.split_whitespace().collect();
@@ -105,6 +116,21 @@ fn read_proc_self_stat() -> Option<(f64, u64, u64, f64)> {
     Some((utime + stime, rss, threads, starttime))
 }
 
+/// Windows counterpart: `GetProcessTimes` + `GetProcessMemoryInfo` + ToolHelp
+/// thread count. The start offset is converted to 100 ns-since-boot units so
+/// the shared `sys_up - start_time / clk_tck` math works unchanged (Windows
+/// `clk_tck` is `win32::CLK_TCK` instead of Linux's 100 jiffies/s).
+#[cfg(windows)]
+fn read_proc_self_stat() -> Option<(f64, u64, u64, f64)> {
+    let p = crate::util::win32::process_stats()?;
+    let boot = crate::util::win32::unix_now() - crate::util::win32::uptime_secs();
+    let start = ((p.creation_unix - boot) * crate::util::win32::CLK_TCK).max(0.0);
+    Some((p.cpu_time as f64, p.rss_bytes, p.threads, start))
+}
+
+/// Python `os.getloadavg()` — has no Windows equivalent (psutil doesn't
+/// provide one either), so the key stays null there.
+#[cfg(unix)]
 fn read_loadavg() -> Option<Vec<f64>> {
     let text = std::fs::read_to_string("/proc/loadavg").ok()?;
     let parts: Vec<&str> = text.split_whitespace().collect();
@@ -119,27 +145,50 @@ fn read_loadavg() -> Option<Vec<f64>> {
     )
 }
 
+#[cfg(windows)]
+fn read_loadavg() -> Option<Vec<f64>> {
+    None
+}
+
 fn read_meminfo() -> BTreeMap<String, u64> {
     let mut info = BTreeMap::new();
-    if let Ok(text) = std::fs::read_to_string("/proc/meminfo") {
-        for line in text.lines() {
-            if let Some((k, v)) = line.split_once(':') {
-                if let Some(n) = v
-                    .split_whitespace()
-                    .next()
-                    .and_then(|n| n.parse::<u64>().ok())
-                {
-                    info.insert(k.trim().to_string(), n * 1024);
+    #[cfg(unix)]
+    {
+        if let Ok(text) = std::fs::read_to_string("/proc/meminfo") {
+            for line in text.lines() {
+                if let Some((k, v)) = line.split_once(':') {
+                    if let Some(n) = v
+                        .split_whitespace()
+                        .next()
+                        .and_then(|n| n.parse::<u64>().ok())
+                    {
+                        info.insert(k.trim().to_string(), n * 1024);
+                    }
                 }
             }
+        }
+    }
+    // `MemTotal`/`MemAvailable` map onto GlobalMemoryStatusEx, which is what
+    // the shared code below reads.
+    #[cfg(windows)]
+    {
+        if let Some((total, avail)) = crate::util::win32::memory_status() {
+            info.insert("MemTotal".to_string(), total);
+            info.insert("MemAvailable".to_string(), avail);
         }
     }
     info
 }
 
+#[cfg(unix)]
 fn read_uptime() -> Option<f64> {
     let text = std::fs::read_to_string("/proc/uptime").ok()?;
     text.split_whitespace().next()?.parse::<f64>().ok()
+}
+
+#[cfg(windows)]
+fn read_uptime() -> Option<f64> {
+    Some(crate::util::win32::uptime_secs())
 }
 
 /// Cached CPU samples for percentage deltas (Python `_RES_CACHE`).
@@ -158,9 +207,18 @@ static RES_CACHE: Mutex<ResCache> = Mutex::new(ResCache {
 
 /// Python `_get_resource_stats()` → the same JSON structure.
 pub fn get_resource_stats(music_dir: &Path) -> Value {
-    // Linux defaults for os.sysconf('SC_CLK_TCK') / os.sysconf('SC_PAGE_SIZE').
+    // Linux defaults for os.sysconf('SC_CLK_TCK') / os.sysconf('SC_PAGE_SIZE'):
+    // 100 jiffies/s and 4096-byte pages. Windows ticks in 100 ns units
+    // (`win32::CLK_TCK`) and already reports rss in bytes, so no page
+    // conversion applies there.
+    #[cfg(unix)]
     let clk_tck: f64 = 100.0;
+    #[cfg(unix)]
     let page_size: u64 = 4096;
+    #[cfg(windows)]
+    let clk_tck: f64 = crate::util::win32::CLK_TCK;
+    #[cfg(windows)]
+    let page_size: u64 = 1;
 
     let mut system = json!({
         "cpu_percent": Value::Null,
@@ -266,6 +324,16 @@ pub fn get_resource_stats(music_dir: &Path) -> Value {
                     disk["used_bytes"] = json!(total.saturating_sub(free));
                 }
             }
+        }
+    }
+    // Python shutil.disk_usage on Windows: `free` is the space available to
+    // this user (the f_bavail equivalent) and `used = total - free`.
+    #[cfg(windows)]
+    {
+        if let Some((total, avail, _)) = crate::util::win32::disk_usage(music_dir) {
+            disk["total_bytes"] = json!(total);
+            disk["free_bytes"] = json!(avail);
+            disk["used_bytes"] = json!(total.saturating_sub(avail));
         }
     }
 

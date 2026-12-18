@@ -66,6 +66,19 @@ notify = "8"
 # System stats (Phase 6): statvfs for disk usage, no psutil equivalent
 libc = "0.2"
 
+# Windows counterparts for the /proc + statvfs readers (memory, uptime, CPU,
+# process stats, disk) — target-scoped, Linux builds are unaffected.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Registry",
+] }
+
 [dev-dependencies]
 http-body-util = "0.1"
 tower = { version = "0.5", features = ["util"] }

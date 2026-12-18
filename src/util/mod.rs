@@ -1,6 +1,8 @@
 //! Utility functions (normalization, escaping) and security headers.
 
 pub mod security;
+#[cfg(windows)]
+pub mod win32;
 
 /// Unicode NFKD normalization + combining-mark removal (same as Python
 /// `_normalize`: NFKD then drop every `unicodedata.category` starting with "M").

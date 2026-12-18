@@ -16,16 +16,23 @@ use crate::services::lyrics::fetch_from_lrclib;
 use crate::state::AppState;
 
 pub fn router() -> Router<AppState> {
-    Router::new()
+    // The upload handlers enforce their own dynamic limits (per-request total
+    // from config/DB) while streaming; axum's default 2 MB body cap would
+    // reject real audio files before any of that code runs.
+    let uploads = Router::new()
         .route("/api/admin/upload", post(upload))
         .route("/api/admin/upload-json", post(upload_json))
         .route(
-            "/api/admin/tracks/{track_id}/metadata",
-            axum::routing::patch(update_metadata),
-        )
-        .route(
             "/api/admin/tracks/{track_id}/lyrics-upload",
             post(upload_lyrics),
+        )
+        .layer(axum::extract::DefaultBodyLimit::disable());
+
+    Router::new()
+        .merge(uploads)
+        .route(
+            "/api/admin/tracks/{track_id}/metadata",
+            axum::routing::patch(update_metadata),
         )
         .route(
             "/api/admin/tracks/{track_id}/lyrics",
@@ -48,8 +55,13 @@ pub fn router() -> Router<AppState> {
 
 // ── Upload ────────────────────────────────────────────────────────────────────
 
-/// Python `AUDIO_EXTS` in admin.py — note: no `.opus` (unlike the scanner).
-const UPLOAD_EXTS: [&str; 7] = ["mp3", "flac", "ogg", "m4a", "wav", "aac", "wma"];
+/// Python `AUDIO_EXTS` in admin.py, extended with `.opus` (the scanner has
+/// always supported it; the Python upload list was missing it).
+const UPLOAD_EXTS: [&str; 8] = ["mp3", "flac", "ogg", "opus", "m4a", "wav", "aac", "wma"];
+
+/// Header bytes to collect before sniffing: a valid file whose first chunk is
+/// shorter than the longest magic must not be rejected.
+const SNIFF_BYTES: usize = 16;
 
 /// Row shapes shared by the lyrics/album queries (clippy type_complexity).
 type LyricsMetaRow = (
@@ -80,6 +92,9 @@ type AlbumTracksRow = (
 );
 
 /// Python `_is_audio_content()`: ftyp (MP4/M4A), MPEG sync, or magic bytes.
+/// Added: ASF/WMA header GUID prefix (`3026B275-8E66-CF11-…`) — `.wma` is in
+/// `UPLOAD_EXTS` but Python's sniff never matched it, so every WMA upload
+/// failed with "Invalid audio file".
 fn is_audio_content(data: &[u8]) -> bool {
     if data.len() < 8 {
         return false;
@@ -90,7 +105,13 @@ fn is_audio_content(data: &[u8]) -> bool {
     if data[0] == 0xFF && (data[1] & 0xE0) == 0xE0 {
         return true;
     }
-    for magic in [b"ID3".as_slice(), b"fLaC", b"OggS", b"RIFF"] {
+    for magic in [
+        b"ID3".as_slice(),
+        b"fLaC",
+        b"OggS",
+        b"RIFF",
+        b"\x30\x26\xB2\x75", // ASF/WMA (WMA = lossy ASF)
+    ] {
         if data.starts_with(magic) {
             return true;
         }
@@ -116,7 +137,9 @@ async fn effective_max_upload_size(app: &AppState) -> i64 {
 }
 
 /// Python `admin_upload` — streams each part to `<name>.part`, sniffs the
-/// first chunk, enforces the size cap, then renames + reprocesses.
+/// header bytes, enforces the per-request total cap, then swaps the file in
+/// via `install_upload` (which restores the previous file if reprocessing
+/// fails, instead of destroying it like the old flow did).
 async fn upload(
     State(app): State<AppState>,
     AdminUser(_user): AdminUser,
@@ -124,6 +147,7 @@ async fn upload(
 ) -> AppResult<Json<Value>> {
     let max_size = effective_max_upload_size(&app).await;
     let mut imported: Vec<String> = Vec::new();
+    let mut total_size: i64 = 0;
 
     while let Some(mut field) = multipart
         .next_field()
@@ -147,6 +171,7 @@ async fn upload(
         let Some(base) = FsPath::new(&filename).file_name() else {
             continue;
         };
+
         let dest = app.config.music_dir.join(base);
         let temp = dest.with_file_name(format!("{}.part", base.to_string_lossy()));
 
@@ -154,8 +179,12 @@ async fn upload(
         let mut fh = tokio::fs::File::create(&temp)
             .await
             .map_err(|e| AppError::Internal(e.into()))?;
-        let mut first_chunk = true;
+        // Collect header bytes until the magic can be checked: a valid file
+        // whose first chunk was shorter than 8 bytes used to be rejected.
+        let mut header: Vec<u8> = Vec::new();
+        let mut sniffed = false;
         let mut file_size: i64 = 0;
+        let mut reject: Option<AppError> = None;
         loop {
             let chunk = field
                 .chunk()
@@ -163,22 +192,26 @@ async fn upload(
                 .map_err(|e| AppError::BadRequest(format!("read file: {e}")))?
                 .map(|b| b.to_vec());
             let Some(chunk) = chunk else { break };
-            if first_chunk {
-                if !is_audio_content(&chunk) {
-                    let _ = tokio::fs::remove_file(&temp).await;
-                    return Err(AppError::UnsupportedMediaType(format!(
-                        "Invalid audio file: {filename}"
-                    )));
+            if !sniffed {
+                header.extend_from_slice(&chunk);
+                if header.len() >= SNIFF_BYTES {
+                    sniffed = true;
+                    if !is_audio_content(&header) {
+                        reject = Some(AppError::UnsupportedMediaType(format!(
+                            "Invalid audio file: {filename}"
+                        )));
+                        break;
+                    }
                 }
-                first_chunk = false;
             }
             file_size += chunk.len() as i64;
-            if file_size > max_size {
+            total_size += chunk.len() as i64;
+            if file_size > max_size || total_size > max_size {
                 let limit_gb = max_size as f64 / (1024.0 * 1024.0 * 1024.0);
-                let _ = tokio::fs::remove_file(&temp).await;
-                return Err(AppError::PayloadTooLarge(format!(
+                reject = Some(AppError::PayloadTooLarge(format!(
                     "File too large (max {limit_gb:.1} GB)"
                 )));
+                break;
             }
             tokio::io::AsyncWriteExt::write_all(&mut fh, &chunk)
                 .await
@@ -186,45 +219,84 @@ async fn upload(
         }
         drop(fh);
 
-        // Replace any existing file, then re-extract.
-        let mut renamed = false;
-        let outcome: Result<(), String> = async {
-            if dest.exists() {
-                tokio::fs::remove_file(&dest)
-                    .await
-                    .map_err(|e| format!("replace: {e}"))?;
-            }
-            tokio::fs::rename(&temp, &dest)
-                .await
-                .map_err(|e| format!("rename: {e}"))?;
-            renamed = true;
-            // Python: DELETE the stale row so process_file re-inserts.
-            sqlx::query("DELETE FROM tracks WHERE file_path = ?")
-                .bind(dest.to_string_lossy().to_string())
-                .execute(&app.pool)
-                .await
-                .map_err(|e| format!("db: {e}"))?;
-            process_file(&app, &dest, false).await
+        // Files too small to reach SNIFF_BYTES are sniffed with what arrived.
+        if reject.is_none() && !sniffed && !is_audio_content(&header) {
+            reject = Some(AppError::UnsupportedMediaType(format!(
+                "Invalid audio file: {filename}"
+            )));
         }
-        .await;
+        if let Some(err) = reject {
+            let _ = tokio::fs::remove_file(&temp).await;
+            // Python parity: one bad file aborts the whole request (415/413).
+            return Err(err);
+        }
 
-        match outcome {
-            Ok(()) => imported.push(filename),
-            // Python quirk: a hash failure inside process_file returns
-            // normally, so the file still counts as imported.
-            Err(msg) if msg.starts_with("Failed to hash:") => imported.push(filename),
-            Err(msg) => {
-                // Python generic-except: drop the temp + replaced file and
-                // report the error for this file (loop continues).
-                let _ = tokio::fs::remove_file(&temp).await;
-                if renamed {
-                    let _ = tokio::fs::remove_file(&dest).await;
-                }
-                imported.push(format!("{filename}: error - {msg}"));
-            }
+        if let Err(msg) = install_upload(&app, &dest, &temp).await {
+            imported.push(format!("{filename}: error - {msg}"));
+        } else {
+            imported.push(filename);
         }
     }
     Ok(Json(json!({ "imported": imported })))
+}
+
+/// Swap `temp` into `dest` and re-extract metadata.
+///
+/// The previous file is moved aside to `<name>.prev` first and only deleted
+/// after a successful reprocess; on failure it is restored. The old DB row is
+/// never deleted: `process_file(.., force = true)` updates it in place, so the
+/// track id — and with it favorites, playlists and play counts — survives a
+/// re-upload. (The old flow deleted the file *and* the row up front, so a
+/// failed reprocess destroyed the existing track completely.)
+async fn install_upload(app: &AppState, dest: &FsPath, temp: &FsPath) -> Result<(), String> {
+    let name = dest
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let prev = dest.with_file_name(format!("{name}.prev"));
+
+    let mut backed_up = false;
+    let outcome: Result<(), String> = async {
+        if dest.exists() {
+            // Clear any stale backup left by an earlier crash.
+            let _ = tokio::fs::remove_file(&prev).await;
+            tokio::fs::rename(dest, &prev)
+                .await
+                .map_err(|e| format!("replace: {e}"))?;
+            backed_up = true;
+        }
+        tokio::fs::rename(temp, dest)
+            .await
+            .map_err(|e| format!("rename: {e}"))?;
+        process_file(app, dest, true).await
+    }
+    .await;
+
+    match outcome {
+        Ok(()) => {
+            if backed_up {
+                let _ = tokio::fs::remove_file(&prev).await;
+            }
+            Ok(())
+        }
+        // Python quirk: a hash failure inside process_file still counts as
+        // imported (the file is in place; only the row is stale).
+        Err(msg) if msg.starts_with("Failed to hash:") => {
+            if backed_up {
+                let _ = tokio::fs::remove_file(&prev).await;
+            }
+            Ok(())
+        }
+        Err(msg) => {
+            // Restore the previous file; the old DB row was never touched.
+            let _ = tokio::fs::remove_file(temp).await;
+            if backed_up {
+                let _ = tokio::fs::remove_file(dest).await;
+                let _ = tokio::fs::rename(&prev, dest).await;
+            }
+            Err(msg)
+        }
+    }
 }
 
 // ── JSON (base64) upload ──────────────────────────────────────────────────────
@@ -245,11 +317,27 @@ struct UploadJsonFile {
 async fn upload_json(
     State(app): State<AppState>,
     AdminUser(_user): AdminUser,
-    Json(body): Json<UploadJsonBody>,
+    req: axum::extract::Request,
 ) -> AppResult<Json<Value>> {
     use base64::Engine;
     let max_size = effective_max_upload_size(&app).await;
     let mut imported: Vec<String> = Vec::new();
+
+    // Buffer the body ourselves with a dynamic cap (base64 expands by 4/3,
+    // plus a small JSON envelope) — axum's static 2 MB default would reject
+    // any real audio file before the handler runs.
+    let body_limit = (max_size as usize).saturating_mul(4) / 3 + 1024 * 1024;
+    let raw = axum::body::to_bytes(req.into_body(), body_limit)
+        .await
+        .map_err(|_| {
+            let limit_gb = max_size as f64 / (1024.0 * 1024.0 * 1024.0);
+            AppError::PayloadTooLarge(format!("File too large (max {limit_gb:.1} GB)"))
+        })?;
+    let body: UploadJsonBody = serde_json::from_slice(&raw)
+        .map_err(|e| AppError::BadRequest(format!("invalid JSON body: {e}")))?;
+
+    // README contract: max_upload_size is the total per request.
+    let mut total_size: i64 = 0;
 
     for f in body.files {
         let filename = f.name;
@@ -273,15 +361,15 @@ async fn upload_json(
             }
         };
 
-        if bytes.len() as i64 > max_size {
-            let limit_gb = max_size as f64 / (1024.0 * 1024.0 * 1024.0);
-            imported.push(format!(
-                "{filename}: error - file too large (max {limit_gb:.1} GB)"
-            ));
-            continue;
-        }
         if bytes.is_empty() {
             continue;
+        }
+        total_size += bytes.len() as i64;
+        if total_size > max_size {
+            let limit_gb = max_size as f64 / (1024.0 * 1024.0 * 1024.0);
+            return Err(AppError::PayloadTooLarge(format!(
+                "File too large (max {limit_gb:.1} GB)"
+            )));
         }
         if !is_audio_content(&bytes) {
             imported.push(format!("{filename}: error - invalid audio file"));
@@ -296,36 +384,10 @@ async fn upload_json(
             continue;
         }
 
-        let mut renamed = false;
-        let outcome: Result<(), String> = async {
-            if dest.exists() {
-                tokio::fs::remove_file(&dest)
-                    .await
-                    .map_err(|e| format!("replace: {e}"))?;
-            }
-            tokio::fs::rename(&temp, &dest)
-                .await
-                .map_err(|e| format!("rename: {e}"))?;
-            renamed = true;
-            sqlx::query("DELETE FROM tracks WHERE file_path = ?")
-                .bind(dest.to_string_lossy().to_string())
-                .execute(&app.pool)
-                .await
-                .map_err(|e| format!("db: {e}"))?;
-            process_file(&app, &dest, false).await
-        }
-        .await;
-
-        match outcome {
-            Ok(()) => imported.push(filename),
-            Err(msg) if msg.starts_with("Failed to hash:") => imported.push(filename),
-            Err(msg) => {
-                let _ = tokio::fs::remove_file(&temp).await;
-                if renamed {
-                    let _ = tokio::fs::remove_file(&dest).await;
-                }
-                imported.push(format!("{filename}: error - {msg}"));
-            }
+        if let Err(msg) = install_upload(&app, &dest, &temp).await {
+            imported.push(format!("{filename}: error - {msg}"));
+        } else {
+            imported.push(filename);
         }
     }
 
@@ -451,6 +513,10 @@ async fn save_lyrics_to_track(
     Ok(())
 }
 
+/// `.lrc` files are plain text lyric sheets — 1 MB is far beyond any real
+/// one; the old code buffered `field.bytes()` with no cap at all.
+const MAX_LYRICS_BYTES: usize = 1024 * 1024;
+
 async fn upload_lyrics(
     State(app): State<AppState>,
     AdminUser(_user): AdminUser,
@@ -459,7 +525,7 @@ async fn upload_lyrics(
 ) -> AppResult<Json<Value>> {
     let mut filename = String::new();
     let mut bytes: Vec<u8> = Vec::new();
-    while let Some(field) = multipart
+    while let Some(mut field) = multipart
         .next_field()
         .await
         .map_err(|e| AppError::BadRequest(format!("multipart: {e}")))?
@@ -468,11 +534,18 @@ async fn upload_lyrics(
             if let Some(name) = field.file_name() {
                 filename = name.to_string();
             }
-            bytes = field
-                .bytes()
+            while let Some(chunk) = field
+                .chunk()
                 .await
                 .map_err(|e| AppError::BadRequest(format!("read file: {e}")))?
-                .to_vec();
+            {
+                if bytes.len() + chunk.len() > MAX_LYRICS_BYTES {
+                    return Err(AppError::PayloadTooLarge(
+                        "Lyrics file too large (max 1 MB)".into(),
+                    ));
+                }
+                bytes.extend_from_slice(&chunk);
+            }
             break;
         }
     }
