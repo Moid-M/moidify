@@ -30,6 +30,9 @@ async fn main() -> anyhow::Result<()> {
     let fernet = Arc::new(load_or_create_fernet(&config.db_path)?);
     tracing::info!("fernet key ready");
 
+    // Phase 4: expired-session cleanup runs periodically, not on every
+    // authenticated request (Python pruned inline in get_user_from_token).
+    moidify::auth::session::spawn_session_prune(pool.clone());
     let state = state::AppState::new(pool, config.clone(), fernet);
     // Python lifespan: background scan + file watcher + rescan scheduler.
     moidify::scanner::spawn_startup(state.clone());

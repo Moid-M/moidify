@@ -44,17 +44,42 @@ pub async fn create_session(pool: &SqlitePool, user_id: i64) -> Result<String, s
     Ok(token)
 }
 
-/// Resolve a raw token to a user. Prunes expired sessions first (as Python did).
-/// Returns `None` for missing/invalid/expired tokens.
+/// Phase 4: periodic expiry prune — one pass at startup, then hourly.
+/// Replaces the per-request DELETE that used to live in
+/// [`get_user_from_token`] (Python pruned inline the same way).
+pub fn spawn_session_prune(pool: SqlitePool) {
+    tokio::spawn(async move {
+        loop {
+            if let Err(e) = prune_expired_sessions(&pool).await {
+                tracing::warn!(error = %e, "session expiry prune failed");
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+        }
+    });
+}
+
+/// Delete sessions whose `expires_at` is in the past. Returns rows affected.
+pub async fn prune_expired_sessions(pool: &SqlitePool) -> Result<u64, sqlx::Error> {
+    let now = chrono::Utc::now().timestamp();
+    let res = sqlx::query("DELETE FROM sessions WHERE expires_at IS NOT NULL AND expires_at < ?")
+        .bind(now)
+        .execute(pool)
+        .await?;
+    Ok(res.rows_affected())
+}
+
+/// Resolve a raw token to a user. Returns `None` for
+/// missing/invalid/expired tokens.
+///
+/// Phase 4: expired rows are no longer DELETEd here — that was a write
+/// transaction on *every* authenticated request. Cleanup now runs
+/// periodically via [`spawn_session_prune`]; expired rows simply fail the
+/// `expires_at > now` predicate below.
 pub async fn get_user_from_token(
     pool: &SqlitePool,
     token: &str,
 ) -> Result<Option<User>, sqlx::Error> {
     let now = chrono::Utc::now().timestamp();
-    sqlx::query("DELETE FROM sessions WHERE expires_at IS NOT NULL AND expires_at < ?")
-        .bind(now)
-        .execute(pool)
-        .await?;
 
     let hash = token_hash(token);
     let row = sqlx::query_as::<_, (i64, String, Option<String>, i64)>(

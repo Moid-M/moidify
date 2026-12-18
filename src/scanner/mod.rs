@@ -415,16 +415,42 @@ pub async fn scan_existing(app: &AppState, clean: bool) {
     }
 
     if clean {
-        for stmt in [
-            "DELETE FROM playlist_tracks",
-            "DELETE FROM favorites",
-            "DELETE FROM tracks",
-        ] {
-            let _ = sqlx::query(stmt).execute(&app.pool).await;
+        // Phase 4: all-or-nothing wipe — DELETE failures used to be
+        // swallowed (`let _ =`), leaving a half-wiped database. Artist
+        // images (`artist_*`) live in covers_dir too and are NOT re-created
+        // by the rescan; Python wiped them blindly — keep them.
+        let wipe = async {
+            let mut tx = app.pool.begin().await.map_err(|e| e.to_string())?;
+            for stmt in [
+                "DELETE FROM playlist_tracks",
+                "DELETE FROM favorites",
+                "DELETE FROM tracks",
+            ] {
+                sqlx::query(stmt)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(|e| e.to_string())?;
+            }
+            tx.commit().await.map_err(|e| e.to_string())
+        };
+        if let Err(e) = wipe.await {
+            let mut st = app.scanner.status.lock().await;
+            push_error(&mut st, format!("Clean rescan aborted: {e}"));
+            st.last_scan = Some(now_str());
+            return;
         }
         if let Ok(rd) = std::fs::read_dir(&app.config.covers_dir) {
             for entry in rd.flatten() {
-                let _ = std::fs::remove_file(entry.path());
+                if entry.file_name().to_string_lossy().starts_with("artist_") {
+                    continue;
+                }
+                if let Err(e) = std::fs::remove_file(entry.path()) {
+                    tracing::warn!(
+                        error = %e,
+                        path = %entry.path().display(),
+                        "cover cleanup failed"
+                    );
+                }
             }
         }
     }
@@ -496,25 +522,66 @@ pub fn save_schedule(path: &Path, schedule: &Schedule) -> std::io::Result<()> {
 
 /// Python `start_rescan_scheduler()` — one loop per process; re-reads the
 /// schedule file every cycle so endpoint edits take effect.
+///
+/// Phase 4: Python slept the whole `interval * 3600` in one shot, which
+/// (a) truncated sub-second intervals to `sleep(0)` → busy loop and
+/// (b) slept through schedule edits until the old interval elapsed. This
+/// loop ticks at most every 60 s, recomputes "due" from `last_scan` each
+/// tick, and floors the tick at 1 s.
 pub fn spawn_rescan_scheduler(app: AppState) {
     tokio::spawn(async move {
         let path = schedule_path(&app);
         loop {
-            let schedule = load_schedule(&path);
-            if schedule.interval_hours > 0.0 {
-                scan_existing(&app, false).await;
-                let mut updated = schedule;
-                updated.last_scan = Some(now_str());
-                let _ = save_schedule(&path, &updated);
-                tokio::time::sleep(Duration::from_secs(
-                    (updated.interval_hours * 3600.0) as u64,
-                ))
-                .await;
-            } else {
+            let mut schedule = load_schedule(&path);
+            if schedule.interval_hours <= 0.0 {
                 tokio::time::sleep(Duration::from_secs(60)).await;
+                continue;
             }
+            let mut interval_secs = schedule.interval_hours * 3600.0;
+            if schedule_due(&schedule, interval_secs) {
+                scan_existing(&app, false).await;
+                // Re-read: the schedule endpoint may have edited the file
+                // while we were scanning.
+                schedule = load_schedule(&path);
+                interval_secs = schedule.interval_hours * 3600.0;
+                schedule.last_scan = Some(now_str());
+                if let Err(e) = save_schedule(&path, &schedule) {
+                    tracing::warn!(error = %e, "failed to persist rescan schedule");
+                }
+            }
+            tokio::time::sleep(Duration::from_secs_f64(schedule_tick_secs(interval_secs))).await;
         }
     });
+}
+
+/// `last_scan + interval <= now`; missing/unparsable `last_scan` → due
+/// (a fresh schedule scans immediately, like Python).
+fn schedule_due(schedule: &Schedule, interval_secs: f64) -> bool {
+    let Some(last) = schedule.last_scan.as_deref() else {
+        return true;
+    };
+    chrono::NaiveDateTime::parse_from_str(last, "%Y-%m-%d %H:%M:%S")
+        .ok()
+        .map(|t| {
+            let elapsed = Local::now()
+                .naive_local()
+                .signed_duration_since(t)
+                .num_milliseconds() as f64
+                / 1000.0;
+            elapsed >= interval_secs
+        })
+        .unwrap_or(true)
+}
+
+/// Sleep between scheduler ticks: (0, 60] s — sub-second intervals floor at
+/// 1 s (the old `as u64` truncation turned them into a busy loop), long
+/// intervals cap at 60 s so schedule edits are picked up quickly.
+fn schedule_tick_secs(interval_secs: f64) -> f64 {
+    if interval_secs > 0.0 {
+        interval_secs.clamp(1.0, 60.0)
+    } else {
+        60.0
+    }
 }
 
 // ── Watcher (Python: watchdog Observer) ──────────────────────────────────────
@@ -531,6 +598,49 @@ fn lrc_audio_sibling(lrc: &Path) -> Option<PathBuf> {
     None
 }
 
+/// Attach a `.lrc` sidecar to its audio track (Phase 4). Imports the track
+/// first if it isn't tracked yet, then overwrites `lyrics` from the sidecar:
+/// Python's `process_file(force=false)` returned early for existing tracks,
+/// so a sidecar dropped next to an already-scanned file was silently dropped.
+async fn attach_sidecar_lyrics(app: &AppState, lrc: &Path, audio: &Path) -> Result<(), String> {
+    // Import first if unknown — extract_metadata() already reads the sidecar
+    // on import; this is a no-op for existing rows.
+    process_file(app, audio, false).await?;
+    let lyrics = std::fs::read_to_string(lrc)
+        .map_err(|e| format!("Error reading {}: {e}", lrc.display()))?;
+    if lyrics.trim().is_empty() {
+        return Ok(());
+    }
+    let path_str = audio.to_string_lossy().to_string();
+    sqlx::query("UPDATE tracks SET lyrics = ? WHERE file_path = ?")
+        .bind(&lyrics)
+        .bind(&path_str)
+        .execute(&app.pool)
+        .await
+        .map_err(|e| format!("Error attaching lyrics for {}: {e}", audio.display()))?;
+    Ok(())
+}
+
+/// Phase 4: poll `path` until (len, mtime) is unchanged across two samples.
+/// Returns `false` when the file is still growing after `max_polls` — the
+/// caller must not hash it yet. Metadata errors (file vanished) return `true`
+/// so `process_file` reports the accurate failure instead.
+async fn wait_until_stable(path: &Path, max_polls: u32, poll: Duration) -> bool {
+    let mut prev: Option<(u64, Option<std::time::SystemTime>)> = None;
+    for _ in 0..max_polls {
+        tokio::time::sleep(poll).await;
+        let Ok(meta) = std::fs::metadata(path) else {
+            return true;
+        };
+        let cur = (meta.len(), meta.modified().ok());
+        if prev == Some(cur) {
+            return true;
+        }
+        prev = Some(cur);
+    }
+    false
+}
+
 async fn on_create(app: &AppState, path: PathBuf) {
     if path.is_dir() {
         return;
@@ -542,12 +652,19 @@ async fn on_create(app: &AppState, path: PathBuf) {
         .unwrap_or_default();
 
     if ext == "lrc" {
-        // Python: sleep 1s, then process the sibling (no counters).
+        // Python: sleep 1s, then re-process the sibling audio. Phase 4:
+        // process_file() no-ops for already-imported tracks (force=false),
+        // so a sidecar dropped next to an already-scanned file silently
+        // never reached the DB — attach the lyrics directly instead.
         if let Some(audio) = lrc_audio_sibling(&path) {
             let app = app.clone();
+            let lrc = path;
             tokio::spawn(async move {
                 tokio::time::sleep(Duration::from_secs(1)).await;
-                let _ = process_file(&app, &audio, false).await;
+                if let Err(msg) = attach_sidecar_lyrics(&app, &lrc, &audio).await {
+                    let mut st = app.scanner.status.lock().await;
+                    push_error(&mut st, msg);
+                }
             });
         }
         return;
@@ -556,10 +673,22 @@ async fn on_create(app: &AppState, path: PathBuf) {
         return;
     }
 
-    // Python sleeps 2s to let the writer finish before hashing.
+    // Python sleeps 2s to let the writer finish before hashing. Phase 4:
+    // slow copies can still be mid-write after that — hashing a partial
+    // file would store wrong metadata that a later plain rescan would NOT
+    // fix (existing rows are skipped unless force). Wait until size+mtime
+    // are stable across two samples (bounded at 5 × 2s); otherwise skip
+    // with a visible error — a rescan picks the file up once finished.
     let app = app.clone();
     tokio::spawn(async move {
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        if !wait_until_stable(&path, 5, Duration::from_secs(2)).await {
+            let mut st = app.scanner.status.lock().await;
+            push_error(
+                &mut st,
+                format!("Skipped {} — file still being written", path.display()),
+            );
+            return;
+        }
         {
             let mut st = app.scanner.status.lock().await;
             st.files_found += 1;
@@ -638,7 +767,35 @@ async fn handle_event(app: &AppState, event: Event) {
 }
 
 /// Python `start_watcher()` — recursive watch on the music dir.
+///
+/// Phase 4: when the music dir doesn't exist yet, keep waiting for it
+/// (poll every 30 s) instead of silently never watching — and run a scan
+/// once it shows up so files that appeared in the meantime are imported.
 pub fn spawn_watcher(app: &AppState) -> notify::Result<()> {
+    if !app.config.music_dir.exists() {
+        tracing::warn!(
+            path = %app.config.music_dir.display(),
+            "music directory missing — waiting for it before starting the file watcher"
+        );
+        let app = app.clone();
+        tokio::spawn(async move {
+            while !app.config.music_dir.exists() {
+                tokio::time::sleep(Duration::from_secs(30)).await;
+            }
+            match start_watcher(&app) {
+                Ok(()) => {
+                    tracing::info!("music directory appeared — file watcher started");
+                    scan_existing(&app, false).await;
+                }
+                Err(e) => tracing::warn!(error = %e, "failed to start file watcher"),
+            }
+        });
+        return Ok(());
+    }
+    start_watcher(app)
+}
+
+fn start_watcher(app: &AppState) -> notify::Result<()> {
     let runtime = tokio::runtime::Handle::current();
     let watched = app.clone();
     let mut watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
@@ -649,17 +806,7 @@ pub fn spawn_watcher(app: &AppState) -> notify::Result<()> {
             handle_event(&app, event).await;
         });
     })?;
-
-    if app.config.music_dir.exists() {
-        watcher.watch(&app.config.music_dir, RecursiveMode::Recursive)?;
-    } else {
-        tracing::warn!(
-            path = %app.config.music_dir.display(),
-            "music directory missing — file watcher not started"
-        );
-        return Ok(());
-    }
-
+    watcher.watch(&app.config.music_dir, RecursiveMode::Recursive)?;
     *app.scanner
         .watcher
         .lock()
@@ -686,6 +833,50 @@ pub fn spawn_startup(app: AppState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn schedule_due_uses_last_scan() {
+        let fresh = Schedule {
+            interval_hours: 8.0,
+            last_scan: None,
+        };
+        assert!(schedule_due(&fresh, 8.0 * 3600.0), "fresh schedule is due");
+
+        let just_scanned = Schedule {
+            last_scan: Some(now_str()),
+            ..fresh.clone()
+        };
+        assert!(
+            !schedule_due(&just_scanned, 8.0 * 3600.0),
+            "scanned moments ago → not due"
+        );
+
+        let stale = Schedule {
+            last_scan: Some("2020-01-01 00:00:00".into()),
+            ..fresh.clone()
+        };
+        assert!(schedule_due(&stale, 60.0), "stale last_scan → due");
+
+        let garbage = Schedule {
+            last_scan: Some("not a date".into()),
+            ..fresh
+        };
+        assert!(schedule_due(&garbage, 60.0), "unparsable → due");
+    }
+
+    #[test]
+    fn schedule_tick_never_truncates_to_zero() {
+        // Sub-second intervals used to become sleep(0) → busy loop.
+        assert_eq!(schedule_tick_secs(0.36), 1.0);
+        assert_eq!(schedule_tick_secs(1.0), 1.0);
+        // Long intervals cap at 60 s so schedule edits are picked up fast.
+        assert_eq!(schedule_tick_secs(300.0), 60.0);
+        assert_eq!(schedule_tick_secs(8.0 * 3600.0), 60.0);
+        // Non-positive / non-finite → idle tick.
+        assert_eq!(schedule_tick_secs(0.0), 60.0);
+        assert_eq!(schedule_tick_secs(-5.0), 60.0);
+        assert_eq!(schedule_tick_secs(f64::NAN), 60.0);
+    }
 
     #[test]
     fn parse_int_frac_variants() {

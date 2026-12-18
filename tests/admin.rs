@@ -82,6 +82,86 @@ async fn delete_auth(app: &axum::Router, uri: &str, token: &str) -> (StatusCode,
     (status, json)
 }
 
+// ── delete_track (Phase 4) ────────────────────────────────────────────────────
+
+#[tokio::test]
+async fn delete_track_refuses_paths_outside_music_dir() {
+    let t = test_app().await;
+    let app = t.router();
+    let token = setup_admin(app).await;
+    std::fs::copy(fixture(), t.music_dir.join("tagged.mp3")).unwrap();
+    let (_, json) = post_auth(app, "/api/admin/rescan", &token, None).await;
+    assert_eq!(json["files_imported"], 1, "{json}");
+
+    // A file OUTSIDE the music dir that the DB now claims to point at.
+    let outside = tempfile::tempdir().unwrap();
+    let victim = outside.path().join("victim.txt");
+    std::fs::write(&victim, b"do not delete me").unwrap();
+    let (tid,): (i64,) = sqlx::query_as("SELECT id FROM tracks")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE tracks SET file_path = ? WHERE id = ?")
+        .bind(victim.to_string_lossy().to_string())
+        .bind(tid)
+        .execute(&t.pool)
+        .await
+        .unwrap();
+
+    let (status, json) = delete_auth(app, &format!("/api/admin/tracks/{tid}"), &token).await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    assert_eq!(json["deleted"], tid);
+
+    // DB row gone, but the outside file must survive the containment check.
+    let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM tracks")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+    assert!(victim.exists(), "file outside the music dir was deleted!");
+}
+
+#[tokio::test]
+async fn delete_track_garbage_collects_unreferenced_cover() {
+    let t = test_app().await;
+    let app = t.router();
+    let token = setup_admin(app).await;
+    // Two files with identical bytes → identical cover hash (one shared file).
+    std::fs::copy(fixture(), t.music_dir.join("a.mp3")).unwrap();
+    std::fs::copy(fixture(), t.music_dir.join("b.mp3")).unwrap();
+    let (_, json) = post_auth(app, "/api/admin/rescan", &token, None).await;
+    assert_eq!(json["files_imported"], 2, "{json}");
+
+    let (ch,): (String,) = sqlx::query_as("SELECT cover_hash FROM tracks LIMIT 1")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    let cover = t.covers_dir.join(format!("{ch}.jpg"));
+    assert!(cover.is_file(), "cover missing before deletes");
+
+    let ids: Vec<(i64,)> = sqlx::query_as("SELECT id FROM tracks ORDER BY id")
+        .fetch_all(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(ids.len(), 2);
+
+    // Delete track 1 → the other track still references the cover.
+    let (status, json) = delete_auth(app, &format!("/api/admin/tracks/{}", ids[0].0), &token).await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    assert!(
+        cover.is_file(),
+        "cover must survive while another track references it"
+    );
+
+    // Delete track 2 → no references left → garbage-collected.
+    let (status, json) = delete_auth(app, &format!("/api/admin/tracks/{}", ids[1].0), &token).await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    assert!(
+        !cover.exists(),
+        "unreferenced cover must be garbage-collected"
+    );
+}
+
 /// Minimal multipart/form-data body builder: (field, filename, bytes).
 fn multipart(fields: &[(&str, Option<&str>, &[u8])]) -> (Vec<u8>, String) {
     let boundary = "----moidifytestboundary123";

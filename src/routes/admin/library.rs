@@ -7,7 +7,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::path::{Path as FsPath, PathBuf};
+use std::path::Path as FsPath;
 
 use crate::auth::extractors::AdminUser;
 use crate::error::{AppError, AppResult};
@@ -835,13 +835,13 @@ async fn delete_track(
     AdminUser(_user): AdminUser,
     Path(track_id): Path<i64>,
 ) -> AppResult<Json<Value>> {
-    let row: Option<(Option<String>,)> =
-        sqlx::query_as("SELECT file_path FROM tracks WHERE id = ?")
+    let row: Option<(Option<String>, Option<String>)> =
+        sqlx::query_as("SELECT file_path, cover_hash FROM tracks WHERE id = ?")
             .bind(track_id)
             .fetch_optional(&app.pool)
             .await
             .map_err(|e| AppError::Internal(e.into()))?;
-    let Some((fp,)) = row else {
+    let Some((fp, cover_hash)) = row else {
         return Err(AppError::NotFound("Track not found".into()));
     };
     let mut tx = app
@@ -864,10 +864,12 @@ async fn delete_track(
         .await
         .map_err(|e| AppError::Internal(e.into()))?;
 
+    // Phase 4: containment check — `file_path` is DB content (stale after
+    // renames, or hostile via imports); only unlink files that resolve
+    // inside the music dir.
     if let Some(path) = fp.filter(|p| !p.is_empty()) {
-        let p = PathBuf::from(&path);
-        if p.exists() {
-            let _ = std::fs::remove_file(&p);
+        if let Err(e) = delete_inside_music_dir(&app.config.music_dir, &path) {
+            tracing::warn!(error = %e, path = %path, "track file not deleted");
         }
     }
     // Python removes legacy id-named covers (current covers are hash-named).
@@ -877,5 +879,40 @@ async fn delete_track(
             let _ = std::fs::remove_file(&p);
         }
     }
+    // Phase 4: garbage-collect the hash-named cover once no other track
+    // references it (identical files share one cover file).
+    if let Some(ch) = cover_hash.filter(|s| !s.is_empty()) {
+        let refs: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM tracks WHERE cover_hash = ?")
+            .bind(&ch)
+            .fetch_one(&app.pool)
+            .await
+            .unwrap_or(1); // on error keep the cover (conservative)
+        if refs == 0 {
+            for ext in ["jpg", "png", "webp"] {
+                let p = app.config.covers_dir.join(format!("{ch}.{ext}"));
+                if let Err(e) = std::fs::remove_file(&p) {
+                    if e.kind() != std::io::ErrorKind::NotFound {
+                        tracing::warn!(error = %e, path = %p.display(), "stale cover not removed");
+                    }
+                }
+            }
+        }
+    }
     Ok(Json(json!({ "deleted": track_id })))
+}
+
+/// Phase 4: unlink `file_path` only when it resolves inside `music_dir`
+/// (canonicalized, so `..`/symlink escapes are caught as well).
+fn delete_inside_music_dir(music_dir: &FsPath, file_path: &str) -> std::io::Result<()> {
+    let Ok(canon_file) = FsPath::new(file_path).canonicalize() else {
+        return Ok(()); // already gone — nothing to delete
+    };
+    let canon_dir = music_dir.canonicalize()?;
+    if !canon_file.starts_with(&canon_dir) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "refusing to delete a file outside the music dir",
+        ));
+    }
+    std::fs::remove_file(&canon_file)
 }

@@ -42,6 +42,49 @@ async fn schema_is_idempotent() {
     assert!(count >= 13, "expected >=13 tables, got {count}");
 }
 
+// ── Session expiry (Phase 4) ─────────────────────────────────────────────────
+
+#[tokio::test]
+async fn expired_sessions_pruned_off_the_request_path() {
+    let t = test_app().await;
+    let token = setup_admin(t.router()).await;
+    let hash = moidify::auth::session::token_hash(&token);
+
+    // Expire the session behind the API's back.
+    sqlx::query("UPDATE sessions SET expires_at = 1 WHERE token = ?")
+        .bind(&hash)
+        .execute(&t.pool)
+        .await
+        .unwrap();
+
+    // Expired → no longer authenticates …
+    let user = moidify::auth::session::get_user_from_token(&t.pool, &token)
+        .await
+        .unwrap();
+    assert!(user.is_none(), "expired session must not authenticate");
+
+    // … but the lookup no longer DELETEs rows (Phase 4 moved that write to
+    // a periodic prune task; it used to run on every authenticated request).
+    let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM sessions WHERE token = ?")
+        .bind(&hash)
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 1, "get_user_from_token must not delete expired rows");
+
+    // The periodic pass clears it.
+    let affected = moidify::auth::session::prune_expired_sessions(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(affected, 1);
+    let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM sessions WHERE token = ?")
+        .bind(&hash)
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 0, "prune must remove the expired row");
+}
+
 #[tokio::test]
 async fn column_migration_adds_password_encrypted() {
     let dir = tempfile::tempdir().unwrap();

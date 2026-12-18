@@ -307,6 +307,85 @@ async fn companion_lrc_file_supplies_lyrics() {
     );
 }
 
+#[tokio::test]
+async fn watcher_attaches_lrc_sidecar_to_imported_track() {
+    let t = test_app().await;
+    moidify::scanner::spawn_watcher(&t.state).expect("start watcher");
+
+    let audio = t.music_dir.join("sidecar.mp3");
+    std::fs::copy(fixture(), &audio).unwrap();
+
+    // Wait for the initial import (2 s settle + stability samples).
+    let mut imported = false;
+    for _ in 0..80 {
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        let count: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM tracks WHERE file_path = ?")
+            .bind(audio.to_string_lossy().to_string())
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+        if count.0 == 1 {
+            imported = true;
+            break;
+        }
+    }
+    assert!(imported, "watcher did not import the audio file");
+
+    // Drop the sidecar next to the ALREADY-scanned track — Phase 4: this
+    // used to be a silent no-op (process_file force=false returns early).
+    std::fs::write(t.music_dir.join("sidecar.lrc"), "[00:05.00]late arrival").unwrap();
+
+    let mut attached = false;
+    for _ in 0..40 {
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        let lyrics: (Option<String>,) =
+            sqlx::query_as("SELECT lyrics FROM tracks WHERE file_path = ?")
+                .bind(audio.to_string_lossy().to_string())
+                .fetch_one(&t.pool)
+                .await
+                .unwrap();
+        if lyrics.0.as_deref() == Some("[00:05.00]late arrival") {
+            attached = true;
+            break;
+        }
+    }
+    assert!(
+        attached,
+        "sidecar lyrics were not attached to the existing track"
+    );
+}
+
+#[tokio::test]
+async fn clean_rescan_keeps_artist_images() {
+    let t = test_app().await;
+    let token = setup_admin(t.router()).await;
+    std::fs::copy(fixture(), t.music_dir.join("tagged.mp3")).unwrap();
+    let artist_img = t.covers_dir.join("artist_deadbeef.jpg");
+    std::fs::write(&artist_img, b"artist image bytes").unwrap();
+    let stale_cover = t.covers_dir.join(format!("{FIXTURE_COVER_HASH}.jpg"));
+    std::fs::write(&stale_cover, b"stale cover bytes").unwrap();
+
+    let (_, json) = post_auth(
+        t.router(),
+        "/api/admin/rescan",
+        &token,
+        Some(r#"{"clean":true}"#),
+    )
+    .await;
+    assert_eq!(json["files_imported"], 1, "{json}");
+
+    assert!(
+        artist_img.is_file(),
+        "artist image must survive a clean rescan"
+    );
+    // The stale cover was wiped and re-extracted from the audio file.
+    assert_eq!(
+        std::fs::metadata(&stale_cover).unwrap().len(),
+        247,
+        "cover must be re-created from the audio, not kept stale"
+    );
+}
+
 // ── Admin endpoint auth ──────────────────────────────────────────────────────
 
 #[tokio::test]
