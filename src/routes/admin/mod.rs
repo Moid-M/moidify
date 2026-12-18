@@ -18,7 +18,7 @@ use crate::scanner;
 use crate::state::AppState;
 
 mod import;
-mod library;
+pub(crate) mod library;
 mod system;
 mod users;
 

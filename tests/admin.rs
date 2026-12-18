@@ -515,6 +515,148 @@ async fn admin_toggle_and_delete_guards() {
     assert_eq!(count, 0, "sessions must be cascaded");
 }
 
+// ── Phase 3: root-admin protection without the literal "admin" username ──────
+
+#[tokio::test]
+async fn root_admin_protection_ignores_username() {
+    let t = test_app().await;
+    let app = t.router();
+    let token = setup_admin(app).await;
+
+    // Python only protected the literal username "admin" — instances whose
+    // bootstrap account was named differently had NO root protection. Rename
+    // the root to prove the check now keys off "first-created admin" instead.
+    sqlx::query("UPDATE users SET username = 'rootx' WHERE id = 1")
+        .execute(&t.pool)
+        .await
+        .unwrap();
+
+    let (status, json) = post_auth(
+        app,
+        "/api/admin/users/1/admin",
+        &token,
+        Some(r#"{"is_admin":false}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{json}");
+    assert_eq!(json["detail"], "Cannot change the root admin account");
+
+    let (status, json) = delete_auth(app, "/api/admin/users/1", &token).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{json}");
+    assert_eq!(json["detail"], "Cannot delete the root admin account");
+}
+
+#[tokio::test]
+async fn last_remaining_admin_cannot_be_demoted() {
+    let t = test_app().await;
+    let app = t.router();
+    let token = setup_admin(app).await;
+
+    // Promote a second admin (via SQL to skip the API's own guards).
+    post_json(
+        app,
+        "/api/auth/register",
+        r#"{"username":"second","password":"TestPass123!"}"#,
+    )
+    .await;
+    let (sid,): (i64,) = sqlx::query_as("SELECT id FROM users WHERE username='second'")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE users SET is_admin = 1 WHERE id = ?")
+        .bind(sid)
+        .execute(&t.pool)
+        .await
+        .unwrap();
+
+    // The first-created admin (id 1) stays protected even with 2 admins —
+    // same immutability Python gave the "admin" username.
+    let (status, json) = post_auth(
+        app,
+        "/api/admin/users/1/admin",
+        &token,
+        Some(r#"{"is_admin":false}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{json}");
+
+    // The other admin CAN be demoted (he isn't the root)…
+    let (status, json) = post_auth(
+        app,
+        &format!("/api/admin/users/{sid}/admin"),
+        &token,
+        Some(r#"{"is_admin":false}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+
+    // …leaving id 1 as the last admin, which is now also un-deletable for
+    // that reason (lockout prevention).
+    let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users WHERE is_admin = 1")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 1);
+    let (status, json) = delete_auth(app, "/api/admin/users/1", &token).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{json}");
+    assert_eq!(json["detail"], "Cannot delete the root admin account");
+
+    // Demoting a plain user is still fine (non-admins pass the guard).
+    let (status, json) = post_auth(
+        app,
+        &format!("/api/admin/users/{sid}/admin"),
+        &token,
+        Some(r#"{"is_admin":false}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+}
+
+#[tokio::test]
+async fn admin_password_reset_revokes_target_sessions() {
+    let t = test_app().await;
+    let app = t.router();
+    let token = setup_admin(app).await;
+
+    post_json(
+        app,
+        "/api/auth/register",
+        r#"{"username":"eve","password":"TestPass123!"}"#,
+    )
+    .await;
+    let (eve,): (i64,) = sqlx::query_as("SELECT id FROM users WHERE username='eve'")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+
+    // Two live sessions for eve (Phase 3: a reset must evict them, otherwise
+    // a stolen session survives the password change).
+    for tok in ["eve-tok-1", "eve-tok-2"] {
+        sqlx::query("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, 9999999999)")
+            .bind(tok)
+            .bind(eve)
+            .execute(&t.pool)
+            .await
+            .unwrap();
+    }
+
+    let (status, json) = post_auth(
+        app,
+        &format!("/api/admin/users/{eve}/password"),
+        &token,
+        Some(r#"{"password":"NewPass456!"}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+
+    let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM sessions WHERE user_id = ?")
+        .bind(eve)
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 0, "password reset must revoke target sessions");
+}
+
 #[tokio::test]
 async fn admin_change_password_resets_login() {
     let t = test_app().await;

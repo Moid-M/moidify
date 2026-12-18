@@ -359,9 +359,10 @@ pub async fn get_playlists(State(app): State<AppState>, Query(q): Query<Params>)
     Ok(respond(&q, ok().with(playlists)))
 }
 
-/// `GET|POST /rest/getPlaylist` — existence is checked but ownership is not
-/// (Python allows fetching any playlist id you know; only the *list* is
-/// filtered). Entries ordered by `playlist_tracks.position`.
+/// `GET|POST /rest/getPlaylist` — ownership enforced (Phase 3 mirror of the
+/// `getPlaylists` filter: only the owner may fetch a playlist; anyone else
+/// gets the same 70 "not found" as a missing id, so existence never leaks).
+/// Entries ordered by `playlist_tracks.position`.
 pub async fn get_playlist(State(app): State<AppState>, Query(q): Query<Params>) -> SubResult {
     let id = q.require_id()?;
     let user = auth::require(&app, &q).await?;
@@ -371,7 +372,9 @@ pub async fn get_playlist(State(app): State<AppState>, Query(q): Query<Params>) 
     };
     let playlist = fetch_playlist(
         &app.pool,
-        sqlx::query("SELECT id, name FROM playlists WHERE id = ?").bind(playlist_id),
+        sqlx::query("SELECT id, name FROM playlists WHERE id = ? AND user_id = ?")
+            .bind(playlist_id)
+            .bind(user.id),
     )
     .await?;
     let Some((pid, name)) = playlist else {

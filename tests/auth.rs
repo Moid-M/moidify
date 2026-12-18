@@ -183,6 +183,131 @@ async fn login_unknown_user_401() {
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 
+// ── Phase 3: rate limiting (failure-only + per-IP keys) ─────────────────────
+
+#[tokio::test]
+async fn successful_logins_do_not_consume_rate_limit() {
+    let t = test_app().await;
+    let app = t.router();
+    setup_admin(app).await;
+    // Python's limiter recorded every attempt, so 10 logins in 15 minutes
+    // locked out the legitimate user. Successes must not consume budget.
+    for i in 0..15 {
+        let (status, json) = post_json(
+            app,
+            "/api/auth/login",
+            r#"{"username":"admin","password":"TestPass123!"}"#,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "login {i}: {json}");
+    }
+}
+
+#[tokio::test]
+async fn failed_logins_limited_by_ip_across_usernames() {
+    let t = test_app().await;
+    let app = t.router();
+    // 30 failures with *distinct* usernames: the per-user key never trips,
+    // so only the per-IP key can stop a credential spray.
+    for i in 0..30 {
+        let body = format!(r#"{{"username":"ghost{i}","password":"nope"}}"#);
+        let (status, _) = post_json(app, "/api/auth/login", &body).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "attempt {i}");
+    }
+    let (status, json) = post_json(
+        app,
+        "/api/auth/login",
+        r#"{"username":"ghostx","password":"nope"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{json}");
+    assert_eq!(json["detail"], "Too many login attempts. Try again later.");
+}
+
+#[tokio::test]
+async fn registration_limited_per_ip() {
+    let t = test_app().await;
+    let app = t.router();
+    setup_admin(app).await;
+    // Weak passwords → 400 after the limiter already recorded the attempt;
+    // distinct usernames so only the per-IP key fills up.
+    for i in 0..20 {
+        let body = format!(r#"{{"username":"u{i}","password":"x"}}"#);
+        let (status, _) = post_json(app, "/api/auth/register", &body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "attempt {i}");
+    }
+    let (status, json) = post_json(
+        app,
+        "/api/auth/register",
+        r#"{"username":"u99","password":"x"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{json}");
+    assert_eq!(
+        json["detail"],
+        "Too many registration attempts. Try again later."
+    );
+}
+
+// ── Phase 3: CORS is same-origin only by default ────────────────────────────
+
+#[tokio::test]
+async fn cors_is_not_permissive() {
+    let t = test_app().await;
+    let app = t.router();
+
+    // A cross-origin request must not come back with an allow-origin header
+    // (`CorsLayer::permissive()` used to grant every website access).
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/version")
+                .header("origin", "https://evil.example")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(response
+        .headers()
+        .get("access-control-allow-origin")
+        .is_none());
+
+    // A cross-origin preflight must not be granted either.
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("OPTIONS")
+                .uri("/api/auth/login")
+                .header("origin", "https://evil.example")
+                .header("access-control-request-method", "POST")
+                .header("access-control-request-headers", "content-type, token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(response
+        .headers()
+        .get("access-control-allow-origin")
+        .is_none());
+}
+
+// ── Phase 3: registration UNIQUE race → 400, not 500 ────────────────────────
+
+#[tokio::test]
+async fn unique_constraint_failure_is_detected() {
+    let t = test_app().await;
+    let insert = "INSERT INTO users (username, password_hash, salt) VALUES ('dup','h','s')";
+    sqlx::query(insert).execute(&t.pool).await.unwrap();
+    // Second insert violates `username UNIQUE` — the exact error the
+    // register/create handlers map to 400 "Username already taken".
+    let err = sqlx::query(insert).execute(&t.pool).await.unwrap_err();
+    assert!(db::is_unique_violation(&err), "{err:?}");
+}
+
 // ── /api/auth/me ────────────────────────────────────────────────────────────
 
 #[tokio::test]

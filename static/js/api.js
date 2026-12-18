@@ -64,13 +64,17 @@ function renderAuth() {
   var loggedOut = qs('#top-auth #auth-logged-out');
   var loggedIn = qs('#top-auth #auth-logged-in');
   if (!loggedOut) return;
+  var lyricsEditBtn = document.getElementById('lyrics-edit-btn');
   if (state.user) {
     loggedOut.style.display = 'none'; loggedIn.style.display = 'flex';
     document.getElementById('user-display').textContent = state.user.username;
     document.getElementById('fav-nav').style.display = '';
+    // Lyrics editing is admin-only (the backend enforces 403 too).
+    if (lyricsEditBtn) lyricsEditBtn.style.display = state.user.is_admin ? '' : 'none';
   } else {
     loggedOut.style.display = ''; loggedIn.style.display = 'none';
     document.getElementById('fav-nav').style.display = 'none';
+    if (lyricsEditBtn) lyricsEditBtn.style.display = 'none';
   }
 }
 

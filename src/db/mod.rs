@@ -33,3 +33,16 @@ pub async fn connect(db_path: &std::path::Path) -> anyhow::Result<SqlitePool> {
 pub async fn init(pool: &SqlitePool) -> anyhow::Result<()> {
     schema::migrate(pool).await
 }
+
+/// Phase 3: detect a SQLite UNIQUE constraint failure so callers can answer
+/// 400 instead of 500 when the pre-INSERT existence check loses a race
+/// (code 2067 = `SQLITE_CONSTRAINT_UNIQUE`).
+pub fn is_unique_violation(err: &sqlx::Error) -> bool {
+    match err {
+        sqlx::Error::Database(db) => {
+            db.code().as_deref() == Some("2067")
+                || db.message().contains("UNIQUE constraint failed")
+        }
+        _ => false,
+    }
+}

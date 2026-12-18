@@ -933,17 +933,20 @@ async fn playlists_are_filtered_by_owner_and_detail_is_existence_only() {
     // Python hardcodes duration "0" on the *list* endpoint.
     assert_eq!(lists[0]["duration"], "0");
 
-    // Detail endpoint is existence-only — fetching user2's playlist works.
+    // Phase 3: the detail endpoint enforces ownership — user2's playlist is
+    // "not found" for the admin (same code 70 as a missing id; Python lets
+    // any authenticated user fetch any playlist id).
     let (_, _, body) = get_raw(
         t.router(),
         &format!("/rest/getPlaylist?id={theirs}&{a}&f=json"),
     )
     .await;
     let json = json_of(&body);
-    let playlist = &json["subsonic-response"]["playlist"];
-    assert_eq!(playlist["name"], "Other Mix");
-    assert_eq!(playlist["songCount"], "0");
-    assert!(playlist.get("entry").is_none(), "{playlist:?}");
+    assert_eq!(json["subsonic-response"]["error"]["code"], "70");
+    assert_eq!(
+        json["subsonic-response"]["error"]["message"],
+        "Playlist not found"
+    );
 
     // Detail: ordered by position, real duration sum, <entry> children.
     let (_, _, body) = get_raw(

@@ -53,6 +53,38 @@ struct ChangePasswordBody {
     password: String,
 }
 
+/// Phase 3 root-admin protection. Python keyed off the literal username
+/// `"admin"`, but setup lets you name the bootstrap account anything — so on
+/// such instances the root account had no protection at all (any admin could
+/// demote/delete it, or delete *every* admin and lock the instance out).
+///
+/// Two rules replace the username check:
+/// * the **first-created admin** (lowest id among current admins — setup's
+///   bootstrap account) is the root and can't be demoted or deleted;
+/// * the **last remaining admin** can't be demoted or deleted either
+///   (lockout prevention), whoever they are.
+async fn ensure_not_root_admin(
+    pool: &sqlx::SqlitePool,
+    user_id: i64,
+    is_admin: i64,
+    action: &str,
+) -> AppResult<()> {
+    if is_admin == 0 {
+        return Ok(()); // Demoting/deleting a non-admin is harmless.
+    }
+    let (count, min_id): (i64, Option<i64>) =
+        sqlx::query_as("SELECT COUNT(*), MIN(id) FROM users WHERE is_admin = 1")
+            .fetch_one(pool)
+            .await
+            .map_err(|e| AppError::Internal(e.into()))?;
+    if count <= 1 || min_id == Some(user_id) {
+        return Err(AppError::BadRequest(format!(
+            "Cannot {action} the root admin account"
+        )));
+    }
+    Ok(())
+}
+
 /// Python `admin_list_users`.
 async fn list_users(
     State(app): State<AppState>,
@@ -81,25 +113,25 @@ async fn list_users(
     Ok(Json(users.into()))
 }
 
-/// Python `admin_toggle_user` — root `admin` account is immutable.
+/// Python `admin_toggle_user` — root account is immutable (see
+/// `ensure_not_root_admin` for why the literal `"admin"` check is gone).
 async fn toggle_admin(
     State(app): State<AppState>,
     AdminUser(_user): AdminUser,
     Path(user_id): Path<i64>,
     Json(body): Json<ToggleAdminBody>,
 ) -> AppResult<Json<Value>> {
-    let row: Option<(String,)> = sqlx::query_as("SELECT username FROM users WHERE id = ?")
-        .bind(user_id)
-        .fetch_optional(&app.pool)
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?;
-    let Some((username,)) = row else {
+    let row: Option<(String, i64)> =
+        sqlx::query_as("SELECT username, is_admin FROM users WHERE id = ?")
+            .bind(user_id)
+            .fetch_optional(&app.pool)
+            .await
+            .map_err(|e| AppError::Internal(e.into()))?;
+    let Some((username, is_admin)) = row else {
         return Err(AppError::NotFound("User not found".into()));
     };
-    if username == "admin" {
-        return Err(AppError::BadRequest(
-            "Cannot change the root admin account".into(),
-        ));
+    if !body.is_admin {
+        ensure_not_root_admin(&app.pool, user_id, is_admin, "change").await?;
     }
     sqlx::query("UPDATE users SET is_admin = ? WHERE id = ?")
         .bind(if body.is_admin { 1 } else { 0 })
@@ -139,7 +171,14 @@ async fn create_user(
     .bind(if body.is_admin { 1 } else { 0 })
     .execute(&app.pool)
     .await
-    .map_err(|e| AppError::Internal(e.into()))?;
+    // Phase 3: race with a concurrent register for the same name → 400.
+    .map_err(|e| {
+        if crate::db::is_unique_violation(&e) {
+            AppError::BadRequest("Username already taken".into())
+        } else {
+            AppError::Internal(e.into())
+        }
+    })?;
     let user_id = result.last_insert_rowid();
     store_subsonic_password(&app.pool, &app.fernet, user_id, &body.password).await?;
     Ok(Json(json!({
@@ -173,6 +212,11 @@ async fn change_password(
         .execute(&app.pool)
         .await
         .map_err(|e| AppError::Internal(e.into()))?;
+    // Phase 3: a password reset must evict the target's existing sessions,
+    // otherwise a compromised session stays valid after the reset.
+    crate::auth::session::delete_all_sessions(&app.pool, user_id)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
     store_subsonic_password(&app.pool, &app.fernet, user_id, &body.password).await?;
     Ok(Json(json!({ "ok": true, "username": username })))
 }
@@ -183,19 +227,16 @@ async fn delete_user(
     AdminUser(_user): AdminUser,
     Path(user_id): Path<i64>,
 ) -> AppResult<Json<Value>> {
-    let row: Option<(String,)> = sqlx::query_as("SELECT username FROM users WHERE id = ?")
-        .bind(user_id)
-        .fetch_optional(&app.pool)
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?;
-    let Some((username,)) = row else {
+    let row: Option<(String, i64)> =
+        sqlx::query_as("SELECT username, is_admin FROM users WHERE id = ?")
+            .bind(user_id)
+            .fetch_optional(&app.pool)
+            .await
+            .map_err(|e| AppError::Internal(e.into()))?;
+    let Some((username, is_admin)) = row else {
         return Err(AppError::NotFound("User not found".into()));
     };
-    if username == "admin" {
-        return Err(AppError::BadRequest(
-            "Cannot delete the root admin account".into(),
-        ));
-    }
+    ensure_not_root_admin(&app.pool, user_id, is_admin, "delete").await?;
     let mut tx = app
         .pool
         .begin()

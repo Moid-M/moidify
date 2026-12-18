@@ -11,7 +11,7 @@
 //!   GET  /api/setup/status
 //!   POST /api/setup/init
 
-use axum::extract::State;
+use axum::extract::{Extension, State};
 use axum::http::HeaderMap;
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -30,6 +30,7 @@ use crate::auth::session::{
 use crate::auth::{is_registration_open, store_subsonic_password};
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
+use crate::util::security::ClientIp;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -84,14 +85,21 @@ async fn version() -> Json<Value> {
 
 async fn register(
     State(app): State<AppState>,
+    Extension(client_ip): Extension<ClientIp>,
     Json(body): Json<RegisterBody>,
 ) -> AppResult<Json<Value>> {
     if !is_registration_open(&app.pool).await? {
         return Err(AppError::Forbidden("Registration is disabled".into()));
     }
+    // Phase 3: per-username key (3/hour, as Python) plus a per-IP key so
+    // spraying many *different* usernames from one host is capped too.
     if !app.rate.check(
         &format!("register:{}", body.username),
         3,
+        Duration::from_secs(3600),
+    ) || !app.rate.check(
+        &format!("register-ip:{}", client_ip.0),
+        20,
         Duration::from_secs(3600),
     ) {
         return Err(AppError::TooManyRequests(
@@ -137,7 +145,15 @@ async fn register(
             .bind(&salt)
             .execute(&mut *tx)
             .await
-            .map_err(|e| AppError::Internal(e.into()))?;
+            // Phase 3: the SELECT above races a concurrent register for the
+            // same name — answer 400 (same as the pre-check), not 500.
+            .map_err(|e| {
+                if crate::db::is_unique_violation(&e) {
+                    AppError::BadRequest("Username already taken".into())
+                } else {
+                    AppError::Internal(e.into())
+                }
+            })?;
     let user_id = result.last_insert_rowid();
     store_subsonic_password_tx(&mut tx, &app.fernet, user_id, &body.password).await?;
     tx.commit()
@@ -147,16 +163,30 @@ async fn register(
     Ok(Json(json!({ "ok": true })))
 }
 
-async fn login(State(app): State<AppState>, Json(body): Json<LoginBody>) -> AppResult<Json<Value>> {
-    if !app.rate.check(
-        &format!("login:{}", body.username),
-        10,
-        Duration::from_secs(900),
-    ) {
+async fn login(
+    State(app): State<AppState>,
+    Extension(client_ip): Extension<ClientIp>,
+    Json(body): Json<LoginBody>,
+) -> AppResult<Json<Value>> {
+    // Phase 3: failure-only limiter. Python's `check()` recorded every
+    // attempt, so a user who logged in 10 times in 15 min got locked out
+    // with no attacker in sight. Only failed attempts now consume the
+    // budget — keyed per username *and* per IP (spraying many usernames
+    // from one host must not fly under the per-user key).
+    let user_key = format!("login:{}", body.username);
+    let ip_key = format!("login-ip:{}", client_ip.0);
+    if app.rate.is_limited(&user_key, 10, Duration::from_secs(900))
+        || app.rate.is_limited(&ip_key, 30, Duration::from_secs(900))
+    {
         return Err(AppError::TooManyRequests(
             "Too many login attempts. Try again later.".into(),
         ));
     }
+    // Records both keys — called on every failure path below.
+    let record_failure = |app: &AppState| {
+        app.rate.record(&user_key, Duration::from_secs(900));
+        app.rate.record(&ip_key, Duration::from_secs(900));
+    };
 
     // Account lock check (raises 429 if locked).
     check_account_locked(&app, &body.username).await?;
@@ -170,13 +200,16 @@ async fn login(State(app): State<AppState>, Json(body): Json<LoginBody>) -> AppR
     .map_err(|e| AppError::Internal(e.into()))?;
 
     let Some((id, username, password_hash, salt, email, password_encrypted)) = row else {
+        record_failure(&app);
         return Err(AppError::Unauthorized("Invalid credentials".into()));
     };
     if salt.is_empty() {
+        record_failure(&app);
         return Err(AppError::Unauthorized("Invalid credentials".into()));
     }
 
     if !verify_password_async(body.password.clone(), salt.clone(), password_hash.clone()).await {
+        record_failure(&app);
         increment_failed_attempts(&app, &body.username).await?;
         return Err(AppError::Unauthorized("Invalid credentials".into()));
     }

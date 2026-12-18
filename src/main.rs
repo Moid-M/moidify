@@ -37,6 +37,12 @@ async fn main() -> anyhow::Result<()> {
 
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{}", config.port)).await?;
     tracing::info!("listening on 0.0.0.0:{}", config.port);
-    axum::serve(listener, app).await?;
+    // connect_info: the login/register rate limiter needs the peer IP
+    // (`ClientIp` extension), which only exists with this make service.
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .await?;
     Ok(())
 }

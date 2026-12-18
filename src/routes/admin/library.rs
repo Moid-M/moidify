@@ -489,8 +489,9 @@ async fn update_metadata(
 // ── Lyrics ops ────────────────────────────────────────────────────────────────
 
 /// Python `_save_lyrics_to_track` — UPDATE row + write companion `.lrc`
-/// (write failures are logged, not raised).
-async fn save_lyrics_to_track(
+/// (write failures are logged, not raised). `pub(crate)` — the user-facing
+/// lyrics PUT reuses it so edits land in the sidecar too.
+pub(crate) async fn save_lyrics_to_track(
     app: &AppState,
     track_id: i64,
     content: &str,

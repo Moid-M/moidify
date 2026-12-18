@@ -160,6 +160,12 @@ function refreshLyricsForCurrentTrack() {
 }
 
 function toggleLyricsEdit() {
+  // Admin-only (matches the backend's 403); the button is hidden for
+  // non-admins in renderAuth(), this guard covers stale renders.
+  if (!state.user || !state.user.is_admin) {
+    showToast('Only admins can edit lyrics', 'error');
+    return;
+  }
   lyricsEditMode = !lyricsEditMode;
   var editBtn = document.getElementById('lyrics-edit-btn');
   var saveBtn = document.getElementById('lyrics-save-btn');
@@ -199,7 +205,7 @@ async function saveLyricsEdit() {
   try {
     var res = await fetch('/api/tracks/' + trackId + '/lyrics', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'token': state.token },
       body: JSON.stringify({ lyrics: newText }),
     });
     if (res.ok) {

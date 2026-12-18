@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::Row;
 
-use crate::auth::extractors::AuthUser;
+use crate::auth::extractors::{AdminUser, OptionalUser};
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 use crate::util::{escape_like, normalize};
@@ -158,7 +158,7 @@ async fn list_tracks(
     let mut tracks = Vec::with_capacity(rows.len());
     for row in rows {
         let id: i64 = row.get("id");
-        let t = fetch_track(&app, id).await?;
+        let t = fetch_track(&app, id, false).await?;
         tracks.push(t);
     }
 
@@ -179,42 +179,54 @@ async fn list_tracks(
     }
 }
 
-async fn fetch_track(app: &AppState, id: i64) -> AppResult<Value> {
+async fn fetch_track(app: &AppState, id: i64, include_paths: bool) -> AppResult<Value> {
     let row = sqlx::query("SELECT * FROM tracks WHERE id = ?")
         .bind(id)
         .fetch_optional(&app.pool)
         .await
         .map_err(|e| AppError::Internal(e.into()))?;
     match row {
-        Some(r) => Ok(json!({
-            "id": r.get::<i64, _>("id"),
-            "file_path": r.get::<String, _>("file_path"),
-            "file_hash": r.get::<Option<String>, _>("file_hash"),
-            "title": r.get::<Option<String>, _>("title"),
-            "artist": r.get::<Option<String>, _>("artist"),
-            "album_artist": r.get::<Option<String>, _>("album_artist"),
-            "album": r.get::<Option<String>, _>("album"),
-            "track_number": r.get::<Option<i64>, _>("track_number"),
-            "disc_number": r.get::<Option<i64>, _>("disc_number"),
-            "genre": r.get::<Option<String>, _>("genre"),
-            "year": r.get::<Option<i64>, _>("year"),
-            "duration": r.get::<Option<f64>, _>("duration"),
-            "has_cover": r.get::<Option<i64>, _>("has_cover"),
-            "play_count": r.get::<Option<i64>, _>("play_count"),
-            "lyrics": r.get::<Option<String>, _>("lyrics"),
-            "cover_hash": r.get::<Option<String>, _>("cover_hash"),
-            "artist_img_hash": r.get::<Option<String>, _>("artist_img_hash"),
-            "created_at": r.get::<Option<String>, _>("created_at"),
-        })),
+        Some(r) => {
+            let mut v = json!({
+                "id": r.get::<i64, _>("id"),
+                "title": r.get::<Option<String>, _>("title"),
+                "artist": r.get::<Option<String>, _>("artist"),
+                "album_artist": r.get::<Option<String>, _>("album_artist"),
+                "album": r.get::<Option<String>, _>("album"),
+                "track_number": r.get::<Option<i64>, _>("track_number"),
+                "disc_number": r.get::<Option<i64>, _>("disc_number"),
+                "genre": r.get::<Option<String>, _>("genre"),
+                "year": r.get::<Option<i64>, _>("year"),
+                "duration": r.get::<Option<f64>, _>("duration"),
+                "has_cover": r.get::<Option<i64>, _>("has_cover"),
+                "play_count": r.get::<Option<i64>, _>("play_count"),
+                "lyrics": r.get::<Option<String>, _>("lyrics"),
+                "cover_hash": r.get::<Option<String>, _>("cover_hash"),
+                "artist_img_hash": r.get::<Option<String>, _>("artist_img_hash"),
+                "created_at": r.get::<Option<String>, _>("created_at"),
+            });
+            // Phase 3: absolute paths/content hashes are server internals —
+            // only admins get them (lists never do). Python leaked both to
+            // every anonymous caller.
+            if include_paths {
+                v["file_path"] = json!(r.get::<String, _>("file_path"));
+                v["file_hash"] = json!(r.get::<Option<String>, _>("file_hash"));
+            }
+            Ok(v)
+        }
         None => Err(AppError::NotFound("Track not found".into())),
     }
 }
 
 async fn get_track(
     State(app): State<AppState>,
+    OptionalUser(user): OptionalUser,
     Path(track_id): Path<i64>,
 ) -> AppResult<Json<Value>> {
-    Ok(Json(fetch_track(&app, track_id).await?))
+    // Admins keep the file path in Track Info; anonymous/user clients don't
+    // get the server's filesystem layout back.
+    let include_paths = user.map(|u| u.is_admin != 0).unwrap_or(false);
+    Ok(Json(fetch_track(&app, track_id, include_paths).await?))
 }
 
 async fn get_similar(
@@ -253,7 +265,7 @@ async fn get_similar(
 
     let mut out = Vec::with_capacity(ids.len());
     for (id,) in ids {
-        out.push(fetch_track(&app, id).await?);
+        out.push(fetch_track(&app, id, false).await?);
     }
     Ok(Json(serde_json::Value::Array(out)))
 }
@@ -326,18 +338,25 @@ async fn get_lyrics(
     Ok(Json(json!({ "lyrics": lyrics })))
 }
 
+/// Lyrics edit — **admin-only** (the library is shared, so this used to be an
+/// IDOR where any logged-in user could rewrite any track's lyrics; Python has
+/// the same hole and no track-existence check either). Also writes the
+/// companion `.lrc` like the admin path, so the edit survives rescans.
 async fn update_lyrics(
     State(app): State<AppState>,
-    AuthUser(_user): AuthUser,
+    AdminUser(_user): AdminUser,
     Path(track_id): Path<i64>,
     Json(body): Json<UpdateLyricsBody>,
 ) -> AppResult<Json<Value>> {
-    sqlx::query("UPDATE tracks SET lyrics = ? WHERE id = ?")
-        .bind(&body.lyrics)
+    let file_path = sqlx::query("SELECT file_path FROM tracks WHERE id = ?")
         .bind(track_id)
-        .execute(&app.pool)
+        .fetch_optional(&app.pool)
         .await
-        .map_err(|e| AppError::Internal(e.into()))?;
+        .map_err(|e| AppError::Internal(e.into()))?
+        .map(|row| row.get::<String, _>("file_path"))
+        .ok_or_else(|| AppError::NotFound("Track not found".into()))?;
+    crate::routes::admin::library::save_lyrics_to_track(&app, track_id, &body.lyrics, &file_path)
+        .await?;
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -796,11 +815,14 @@ fn md5_hex(s: &str) -> String {
 // ── Shared helpers ──────────────────────────────────────────────────────────
 
 /// Shared track-row → JSON shape (also used by playlists/favorites joins).
+///
+/// Phase 3: `file_path`/`file_hash` are **not** included — every list
+/// endpoint is anonymous and used to broadcast the server's filesystem
+/// layout and content hashes. The single-track endpoint re-adds them for
+/// admins only; playlist export and Subsonic build their own shapes.
 pub(crate) fn row_to_track(r: &sqlx::sqlite::SqliteRow) -> Value {
     json!({
         "id": r.get::<i64, _>("id"),
-        "file_path": r.get::<String, _>("file_path"),
-        "file_hash": r.get::<Option<String>, _>("file_hash"),
         "title": r.get::<Option<String>, _>("title"),
         "artist": r.get::<Option<String>, _>("artist"),
         "album_artist": r.get::<Option<String>, _>("album_artist"),

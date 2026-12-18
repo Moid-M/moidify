@@ -228,7 +228,7 @@ async fn playlist_ownership_never_leaks_existence() {
 // ── Playlist tracks ──────────────────────────────────────────────────────────
 
 #[tokio::test]
-async fn playlist_tracks_public_read_and_positions() {
+async fn playlist_tracks_owner_read_and_positions() {
     let t = test_app().await;
     let app = t.router();
     let token = setup_admin(app).await;
@@ -253,8 +253,9 @@ async fn playlist_tracks_public_read_and_positions() {
     .await;
     assert_eq!(status, StatusCode::OK);
 
-    // No auth on read (Python parity).
-    let (status, json) = get(app, &format!("/api/playlists/{pid}/tracks")).await;
+    // Owner reads with the token (Phase 3: was a public read — Python has
+    // no auth here either).
+    let (status, json) = get_auth(app, &format!("/api/playlists/{pid}/tracks"), &token).await;
     assert_eq!(status, StatusCode::OK);
     let arr = json.as_array().unwrap();
     assert_eq!(arr.len(), 2);
@@ -273,7 +274,7 @@ async fn playlist_tracks_public_read_and_positions() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    let (status, json) = get(app, &format!("/api/playlists/{pid}/tracks")).await;
+    let (status, json) = get_auth(app, &format!("/api/playlists/{pid}/tracks"), &token).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(json[0]["id"], t2);
     assert_eq!(json[0]["position"], 1);
@@ -282,9 +283,37 @@ async fn playlist_tracks_public_read_and_positions() {
     // Remove one.
     let (status, _) = del_auth(app, &format!("/api/playlists/{pid}/tracks/{t2}"), &token).await;
     assert_eq!(status, StatusCode::OK);
-    let (status, json) = get(app, &format!("/api/playlists/{pid}/tracks")).await;
-    assert_eq!(json.as_array().unwrap().len(), 1);
+    let (status, json) = get_auth(app, &format!("/api/playlists/{pid}/tracks"), &token).await;
     assert_eq!(status, StatusCode::OK);
+    let arr = json.as_array().unwrap();
+    assert_eq!(arr.len(), 1);
+    assert_eq!(arr[0]["id"], t1);
+    // Removal does not renumber: t1 was moved to slot 2 by the reorder.
+    assert_eq!(arr[0]["position"], 2);
+
+    // ── Phase 3 authorization ──
+    // Anonymous → 401 (no existence leak).
+    let (status, json) = get(app, &format!("/api/playlists/{pid}/tracks")).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{json}");
+
+    // Another logged-in user → 404 (same non-leak as the owner checks).
+    let bob = second_user(app).await;
+    let (status, json) = get_auth(app, &format!("/api/playlists/{pid}/tracks"), &bob).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{json}");
+    assert_eq!(json["detail"], "Playlist not found");
+
+    // Share token grants read access without login.
+    let (status, json) =
+        post_auth_json(app, &format!("/api/playlists/{pid}/share"), &token, "{}").await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    let share = json["token"].as_str().expect("share token").to_string();
+    let (status, json) = get(app, &format!("/api/playlists/{pid}/tracks?share={share}")).await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    assert_eq!(json.as_array().unwrap().len(), 1);
+
+    // A wrong share token does not grant access.
+    let (status, _) = get(app, &format!("/api/playlists/{pid}/tracks?share=nope")).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 
 // ── Favorites ────────────────────────────────────────────────────────────────
@@ -481,6 +510,63 @@ async fn album_share_requires_auth() {
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 
+#[tokio::test]
+async fn album_share_scoped_to_owner() {
+    let t = test_app().await;
+    let app = t.router();
+    let admin = setup_admin(app).await;
+    let bob = second_user(app).await;
+
+    // Admin shares an album.
+    let (status, json) = post_auth_json(
+        app,
+        "/api/albums/share",
+        &admin,
+        r#"{"album":"Mine","artist":"Me"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    let share = json["token"].as_str().expect("token").to_string();
+
+    // Bob's status neither sees nor leaks the admin's token.
+    let (status, json) = get_auth(app, "/api/albums/share-status?album=Mine&artist=Me", &bob).await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    assert_eq!(json["shared"], false);
+    assert_eq!(json["token"], serde_json::Value::Null);
+
+    // Bob's unshare must not revoke the admin's share (Python's DELETE had
+    // no user filter — any user could kill any share).
+    let (status, _) = del_auth_json(
+        app,
+        "/api/albums/share",
+        &bob,
+        r#"{"album":"Mine","artist":"Me"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = get(app, &format!("/api/album-shared/{share}")).await;
+    assert_eq!(status, StatusCode::OK, "admin share survived bob's unshare");
+
+    // Admin still sees their share.
+    let (status, json) =
+        get_auth(app, "/api/albums/share-status?album=Mine&artist=Me", &admin).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["shared"], true);
+    assert_eq!(json["token"], share);
+
+    // Bob sharing the same album gets his own token, not the admin's.
+    let (status, json) = post_auth_json(
+        app,
+        "/api/albums/share",
+        &bob,
+        r#"{"album":"Mine","artist":"Me"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    let bob_share = json["token"].as_str().expect("token").to_string();
+    assert_ne!(bob_share, share);
+}
+
 // ── Folders ──────────────────────────────────────────────────────────────────
 
 #[tokio::test]
@@ -573,6 +659,57 @@ async fn folder_ownership_404() {
     let (status, json) = del_auth(app, &format!("/api/playlist-folders/{fid}"), &bob).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(json["detail"], "Folder not found");
+}
+
+#[tokio::test]
+async fn set_playlist_folder_rejects_foreign_folder() {
+    let t = test_app().await;
+    let app = t.router();
+    let alice = setup_admin(app).await;
+    let bob = second_user(app).await;
+
+    // Alice's folder, Bob's playlist (Phase 3: Python never checked whose
+    // folder the playlist was filed under — a user could move playlists into
+    // another user's folder).
+    let (status, json) =
+        post_auth_json(app, "/api/playlist-folders", &alice, r#"{"name":"Alice"}"#).await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    let alice_fid = json["id"].as_i64().unwrap();
+    let pid = create_playlist(app, &bob, "Bob Mix").await;
+
+    let (status, json) = put_auth_json(
+        app,
+        &format!("/api/playlists/{pid}/folder"),
+        &bob,
+        &format!(r#"{{"folder_id":{alice_fid}}}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{json}");
+    assert_eq!(json["detail"], "Folder not found");
+
+    // Bob's own folder works.
+    let (status, json) =
+        post_auth_json(app, "/api/playlist-folders", &bob, r#"{"name":"Bob"}"#).await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    let bob_fid = json["id"].as_i64().unwrap();
+    let (status, json) = put_auth_json(
+        app,
+        &format!("/api/playlists/{pid}/folder"),
+        &bob,
+        &format!(r#"{{"folder_id":{bob_fid}}}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+
+    // Null unfiles without any folder check.
+    let (status, json) = put_auth_json(
+        app,
+        &format!("/api/playlists/{pid}/folder"),
+        &bob,
+        r#"{"folder_id":null}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{json}");
 }
 
 // ── Player state ─────────────────────────────────────────────────────────────
@@ -816,7 +953,7 @@ async fn export_json_and_import_roundtrip() {
     let new_pid = json["playlist_id"].as_i64().unwrap();
     assert_ne!(new_pid, pid);
 
-    let (status, json) = get(app, &format!("/api/playlists/{new_pid}/tracks")).await;
+    let (status, json) = get_auth(app, &format!("/api/playlists/{new_pid}/tracks"), &token).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(json.as_array().unwrap().len(), 1);
     assert_eq!(json[0]["id"], tid);
@@ -891,7 +1028,7 @@ async fn import_m3u_matches_existing_track() {
     assert_eq!(json["matched"], 1);
     assert_eq!(json["name"], "from_disk");
     let pid = json["playlist_id"].as_i64().unwrap();
-    let (status, json) = get(app, &format!("/api/playlists/{pid}/tracks")).await;
+    let (status, json) = get_auth(app, &format!("/api/playlists/{pid}/tracks"), &token).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(json.as_array().unwrap().len(), 1);
     assert_eq!(json[0]["id"], tid);

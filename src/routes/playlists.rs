@@ -90,6 +90,14 @@ struct SetFolderBody {
     folder_id: Option<i64>,
 }
 
+/// Query for `GET /api/playlists/{id}/tracks`: optional share token so a
+/// share-link viewer can read tracks without owning the playlist.
+#[derive(Deserialize, Default)]
+struct PlaylistTracksQuery {
+    #[serde(default)]
+    share: Option<String>,
+}
+
 #[derive(Deserialize)]
 struct ShareAlbumBody {
     album: String,
@@ -223,9 +231,49 @@ async fn delete_playlist(
 
 async fn get_playlist_tracks(
     State(app): State<AppState>,
+    OptionalUser(user): OptionalUser,
     Path(playlist_id): Path<i64>,
+    Query(q): Query<PlaylistTracksQuery>,
 ) -> AppResult<Json<Value>> {
-    // Public read (Python has no auth here).
+    // Phase 3: was a public read of every playlist (Python has no auth here
+    // either). Now: owner, or a valid share token for this playlist (`?share=`).
+    let owned = match &user {
+        Some(u) => {
+            let row: Option<(i64,)> =
+                sqlx::query_as("SELECT id FROM playlists WHERE id = ? AND user_id = ?")
+                    .bind(playlist_id)
+                    .bind(u.id)
+                    .fetch_optional(&app.pool)
+                    .await
+                    .map_err(|e| AppError::Internal(e.into()))?;
+            row.is_some()
+        }
+        None => false,
+    };
+    if !owned {
+        let shared = match q.share.as_deref().filter(|t| !t.is_empty()) {
+            Some(token) => {
+                let row: Option<(i64,)> = sqlx::query_as(
+                    "SELECT playlist_id FROM shared_playlists WHERE token = ? AND playlist_id = ?",
+                )
+                .bind(token)
+                .bind(playlist_id)
+                .fetch_optional(&app.pool)
+                .await
+                .map_err(|e| AppError::Internal(e.into()))?;
+                row.is_some()
+            }
+            None => false,
+        };
+        if !shared {
+            // Not logged in → 401 (no existence info); logged in but not the
+            // owner → 404, same non-leak shape as `require_playlist_owner`.
+            return Err(match user {
+                None => AppError::Unauthorized("Login required".into()),
+                Some(_) => AppError::NotFound("Playlist not found".into()),
+            });
+        }
+    }
     let rows = sqlx::query(
         r#"SELECT t.*, pt.position, pt.added_at
            FROM playlist_tracks pt
@@ -438,12 +486,16 @@ async fn share_album(
         return Err(AppError::BadRequest("Album name required".into()));
     }
 
+    // Phase 3: only the caller's own shares are visible/returned — Python
+    // matches on album+artist alone, so anyone could fetch (and learn) the
+    // token of a share created by somebody else.
     let existing: Option<(String,)> = sqlx::query_as(
-        "SELECT token FROM shared_albums WHERE album = ? AND (artist IS ? OR artist = ?)",
+        "SELECT token FROM shared_albums WHERE album = ? AND (artist IS ? OR artist = ?) AND user_id = ?",
     )
     .bind(&album)
     .bind(&artist)
     .bind(&artist)
+    .bind(user.id)
     .fetch_optional(&app.pool)
     .await
     .map_err(|e| AppError::Internal(e.into()))?;
@@ -503,7 +555,7 @@ async fn get_shared_album(
 
 async fn unshare_album(
     State(app): State<AppState>,
-    AuthUser(_user): AuthUser,
+    AuthUser(user): AuthUser,
     Json(body): Json<ShareAlbumBody>,
 ) -> AppResult<Json<Value>> {
     let album = body.album.trim().to_string();
@@ -511,13 +563,18 @@ async fn unshare_album(
     if album.is_empty() {
         return Err(AppError::BadRequest("Album name required".into()));
     }
-    sqlx::query("DELETE FROM shared_albums WHERE album = ? AND (artist IS ? OR artist = ?)")
-        .bind(&album)
-        .bind(&artist)
-        .bind(&artist)
-        .execute(&app.pool)
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?;
+    // Phase 3: delete only the caller's share — Python's unscoped DELETE let
+    // any logged-in user revoke anyone's album share.
+    sqlx::query(
+        "DELETE FROM shared_albums WHERE album = ? AND (artist IS ? OR artist = ?) AND user_id = ?",
+    )
+    .bind(&album)
+    .bind(&artist)
+    .bind(&artist)
+    .bind(user.id)
+    .execute(&app.pool)
+    .await
+    .map_err(|e| AppError::Internal(e.into()))?;
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -529,17 +586,19 @@ struct ShareStatusQuery {
 
 async fn album_share_status(
     State(app): State<AppState>,
-    AuthUser(_user): AuthUser,
+    AuthUser(user): AuthUser,
     Query(q): Query<ShareStatusQuery>,
 ) -> AppResult<Json<Value>> {
     let album = q.album.trim().to_string();
     let artist = normalize_album_artist(&q.artist);
+    // Phase 3: status is per-owner (matches the scoped share/unshare).
     let row: Option<(String,)> = sqlx::query_as(
-        "SELECT token FROM shared_albums WHERE album = ? AND (artist IS ? OR artist = ?)",
+        "SELECT token FROM shared_albums WHERE album = ? AND (artist IS ? OR artist = ?) AND user_id = ?",
     )
     .bind(&album)
     .bind(&artist)
     .bind(&artist)
+    .bind(user.id)
     .fetch_optional(&app.pool)
     .await
     .map_err(|e| AppError::Internal(e.into()))?;
@@ -674,6 +733,21 @@ async fn set_playlist_folder(
     Json(body): Json<SetFolderBody>,
 ) -> AppResult<Json<Value>> {
     require_playlist_owner(&app.pool, playlist_id, user.id).await?;
+    // Phase 3: the target folder must belong to the caller — Python skips
+    // this check, so any user could file their playlist under someone else's
+    // folder (or a dangling id). `null` = unfile, no check needed.
+    if let Some(folder_id) = body.folder_id {
+        let row: Option<(i64,)> =
+            sqlx::query_as("SELECT id FROM playlist_folders WHERE id = ? AND user_id = ?")
+                .bind(folder_id)
+                .bind(user.id)
+                .fetch_optional(&app.pool)
+                .await
+                .map_err(|e| AppError::Internal(e.into()))?;
+        if row.is_none() {
+            return Err(AppError::NotFound("Folder not found".into()));
+        }
+    }
     sqlx::query("UPDATE playlists SET folder_id = ? WHERE id = ?")
         .bind(body.folder_id)
         .bind(playlist_id)
@@ -882,7 +956,21 @@ async fn export_playlist(
     .fetch_all(&app.pool)
     .await
     .map_err(|e| AppError::Internal(e.into()))?;
-    let tracks: Vec<Value> = rows.iter().map(row_to_track).collect();
+    // Export builds its own shape: unlike the public API (Phase 3 stripped
+    // `file_path`), the owner-only export must carry the real path — the
+    // M3U format is literally a list of paths, and JSON import matches on it.
+    let tracks: Vec<Value> = rows
+        .iter()
+        .map(|r| {
+            json!({
+                "title": r.get::<Option<String>, _>("title"),
+                "artist": r.get::<Option<String>, _>("artist"),
+                "album": r.get::<Option<String>, _>("album"),
+                "duration": r.get::<Option<f64>, _>("duration"),
+                "file_path": r.get::<String, _>("file_path"),
+            })
+        })
+        .collect();
 
     let format = q.format.unwrap_or_else(|| "m3u".to_string());
     let safe = safe_name(&name);
