@@ -81,6 +81,44 @@ impl FromRequestParts<AppState> for AdminUser {
     }
 }
 
+/// Authenticated user for the `/api/download/*` endpoints.
+///
+/// The frontend downloads via plain `<a href>` navigation, which cannot send
+/// request headers — so these routes also accept the token as `?token=` in
+/// the query string (session tokens are base64url, always URL-safe).
+/// Message matches Python (`401 "Authentication required"`).
+pub struct DownloadUser(pub User);
+
+impl FromRequestParts<AppState> for DownloadUser {
+    type Rejection = AppError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        let raw = extract_raw_token(&parts.headers).or_else(|| query_token(parts.uri.query()));
+        let Some(raw) = raw else {
+            return Err(AppError::Unauthorized("Authentication required".into()));
+        };
+        let user = crate::auth::session::get_user_from_token(&state.pool, &raw)
+            .await
+            .map_err(|e| AppError::Internal(e.into()))?
+            .ok_or_else(|| AppError::Unauthorized("Authentication required".into()))?;
+        Ok(DownloadUser(user))
+    }
+}
+
+/// `?token=<value>` from a raw query string (no percent-decoding needed:
+/// tokens are base64url and contain no reserved characters).
+fn query_token(query: Option<&str>) -> Option<String> {
+    query?
+        .split('&')
+        .filter_map(|kv| kv.split_once('='))
+        .find(|(k, _)| *k == "token")
+        .map(|(_, v)| v.to_string())
+        .filter(|s| !s.is_empty())
+}
+
 /// Raw token string if present (used by logout / change-password which need
 /// the token itself, not just the user).
 pub struct RawToken(pub Option<String>);

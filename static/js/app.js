@@ -231,7 +231,7 @@ function setupEvents() {
       var currentTracks = state.currentTracks || [];
       // Offer batch download via ZIP
       var a = document.createElement('a');
-      a.href = '/api/download/tracks-zip?ids=' + trackIds.join(',');
+      a.href = '/api/download/tracks-zip?ids=' + trackIds.join(',') + '&token=' + encodeURIComponent(state.token || '');
       a.download = 'tracks.zip';
       document.body.appendChild(a);
       a.click();

@@ -59,6 +59,11 @@ regex = "1"
 md-5 = "0.10"
 serde_yaml = "0.9"
 
+# Zip downloads (`/api/download/*`): pure-Rust deflate (miniz_oxide backend)
+zip = { version = "2", default-features = false, features = ["deflate"] }
+# Spooled temp files for zip archives > 8 MB (Python SpooledTemporaryFile parity)
+tempfile = "3"
+
 # Scanner (Phase 5): metadata + filesystem watcher
 lofty = "0.25"
 notify = "8"
@@ -82,7 +87,6 @@ windows-sys = { version = "0.61", features = [
 [dev-dependencies]
 http-body-util = "0.1"
 tower = { version = "0.5", features = ["util"] }
-tempfile = "3"
 
 [profile.release]
 lto = "thin"

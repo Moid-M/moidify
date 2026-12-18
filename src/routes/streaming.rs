@@ -1,5 +1,6 @@
-//! Streaming: `/api/stream/{id}` (original + ffmpeg transcode tiers) and
-//! `/api/cover/{id}`. Byte-compatible with Python `routes/streaming.py`.
+//! Streaming: `/api/stream/{id}` (original + ffmpeg transcode tiers),
+//! `/api/cover/{id}` and the `/api/download/*` zip endpoints. Byte-compatible
+//! with Python `routes/streaming.py`.
 
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
@@ -14,6 +15,7 @@ use std::task::{Context, Poll};
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
 
+use crate::auth::extractors::DownloadUser;
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 
@@ -21,6 +23,16 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/stream/{track_id}", get(stream_track))
         .route("/api/cover/{track_id}", get(get_cover))
+        .route("/api/download/album", get(download_album))
+        .route("/api/download/tracks-zip", get(download_tracks_zip))
+        .route(
+            "/api/download/track-zip/{track_id}",
+            get(download_track_zip),
+        )
+        .route(
+            "/api/download/playlist/{playlist_id}",
+            get(download_playlist),
+        )
 }
 
 /// (quality, codec, bitrate) — mirrors Python `TRANSCODE_MAP`.
@@ -302,4 +314,347 @@ pub(crate) async fn file_response(
         }
         Err(_) => (StatusCode::NOT_FOUND, "not found").into_response(),
     }
+}
+
+// ── Zip downloads ────────────────────────────────────────────────────────────
+//
+// Python `_stream_zip` builds the archive on a spooled temp file and streams
+// it; we do the same (anonymous delete-on-close temp file, spooled through
+// `zip`'s deflate) and stream it back with `ReaderStream`.
+
+/// One archive entry: source file on disk + name inside the zip.
+struct ZipEntry {
+    src: PathBuf,
+    arcname: String,
+}
+
+/// Python `_zip_filename`: keep alnum/` _-`, everything else → `_`.
+fn zip_filename(name: &str) -> String {
+    let safe: String = name
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || matches!(c, ' ' | '_' | '-') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect::<String>()
+        .trim()
+        .to_string();
+    if safe.is_empty() {
+        "download.zip".to_string()
+    } else {
+        format!("{safe}.zip")
+    }
+}
+
+/// Python `_track_arcname`: `NN - title.ext` (disc-prefixed past disc 1).
+fn track_arcname(
+    disc: Option<i64>,
+    track: Option<i64>,
+    title: &Option<String>,
+    path: &FsPath,
+) -> String {
+    let prefix = match disc.filter(|d| *d > 1) {
+        Some(d) => format!("{}-{:02}", d, track.unwrap_or(0)),
+        None => format!("{:02}", track.unwrap_or(0)),
+    };
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let name = title
+        .as_deref()
+        .filter(|t| !t.is_empty())
+        .unwrap_or(stem.as_str());
+    let ext = path
+        .extension()
+        .map(|e| format!(".{}", e.to_string_lossy()))
+        .unwrap_or_default();
+    sanitize_arcname(&format!("{prefix} - {name}{ext}"))
+}
+
+/// Python single-file arcname: `title.ext` (falls back to the file stem).
+fn single_arcname(title: &Option<String>, path: &FsPath) -> String {
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let name = title
+        .as_deref()
+        .filter(|t| !t.is_empty())
+        .unwrap_or(stem.as_str());
+    let ext = path
+        .extension()
+        .map(|e| format!(".{}", e.to_string_lossy()))
+        .unwrap_or_default();
+    sanitize_arcname(&format!("{name}{ext}"))
+}
+
+/// Keep alnum/` ._-` (zip entry names must not contain path separators).
+fn sanitize_arcname(s: &str) -> String {
+    s.chars()
+        .map(|c| {
+            if c.is_alphanumeric() || matches!(c, ' ' | '.' | '_' | '-') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+/// Build the zip on a delete-on-close temp file (Python's spooled temp file;
+/// runs in `spawn_blocking` so big archives don't stall the runtime).
+fn build_zip(entries: Vec<ZipEntry>) -> std::io::Result<tokio::fs::File> {
+    use std::collections::HashSet;
+    use std::io::Seek;
+
+    let file = tempfile::tempfile()?;
+    let mut writer = zip::ZipWriter::new(file);
+    let opts = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    // The zip crate rejects duplicate names (Python's zipfile allows them);
+    // tracks with identical title+track_number would otherwise 500.
+    let mut used: HashSet<String> = HashSet::new();
+    for entry in entries {
+        let mut name = entry.arcname;
+        if !used.insert(name.clone()) {
+            let (stem, ext) = match name.rfind('.') {
+                Some(i) if i > 0 => (name[..i].to_string(), name[i..].to_string()),
+                _ => (name.clone(), String::new()),
+            };
+            let mut n = 2;
+            loop {
+                let candidate = format!("{stem} ({n}){ext}");
+                if used.insert(candidate.clone()) {
+                    name = candidate;
+                    break;
+                }
+                n += 1;
+            }
+        }
+        writer.start_file(name.as_str(), opts)?;
+        let mut src = std::fs::File::open(&entry.src)?;
+        std::io::copy(&mut src, &mut writer)?;
+    }
+    let mut file = writer.finish()?;
+    // The writer stops at the end of the archive — rewind so the response
+    // stream starts at byte 0 (Python's `tmp.seek(0)`).
+    file.seek(std::io::SeekFrom::Start(0))?;
+    Ok(tokio::fs::File::from_std(file))
+}
+
+/// Stream a built zip as an attachment response.
+async fn zip_response(entries: Vec<ZipEntry>, filename: String) -> AppResult<Response> {
+    let file = tokio::task::spawn_blocking(move || build_zip(entries))
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?
+        .map_err(|e| AppError::Internal(e.into()))?;
+
+    let body = Body::from_stream(tokio_util::io::ReaderStream::new(file));
+    let mut resp = Response::new(body);
+    *resp.status_mut() = StatusCode::OK;
+    resp.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/zip"),
+    );
+    let cd = format!("attachment; filename=\"{filename}\"");
+    let cd = HeaderValue::from_str(&cd)
+        .unwrap_or_else(|_| HeaderValue::from_static("attachment; filename=\"download.zip\""));
+    resp.headers_mut().insert(header::CONTENT_DISPOSITION, cd);
+    Ok(resp)
+}
+
+/// `(file_path, disc_number, track_number, title)` — row shape shared by all
+/// four download queries (Python `SELECT file_path, disc_number, ...`).
+type TrackRow = (String, Option<i64>, Option<i64>, Option<String>);
+
+/// DB row → zip entries: missing files are skipped (Python `if path.exists()`);
+/// a file that exists *outside* the music dir is a 403 (defense in depth —
+/// Python's download path had no containment check at all).
+fn collect_entries(
+    app: &AppState,
+    rows: Vec<TrackRow>,
+    arcname_for: impl Fn(&Option<i64>, &Option<i64>, &Option<String>, &FsPath) -> String,
+) -> AppResult<Vec<ZipEntry>> {
+    let mut entries = Vec::new();
+    for (file_path, disc, track, title) in rows {
+        let path = PathBuf::from(&file_path);
+        if !path.exists() {
+            continue;
+        }
+        if !within_music_dir(&path, &app.config.music_dir) {
+            return Err(AppError::Forbidden("Forbidden".into()));
+        }
+        entries.push(ZipEntry {
+            src: path,
+            // `FsPath::new` already yields `&Path` — no extra `&`.
+            arcname: arcname_for(&disc, &track, &title, FsPath::new(&file_path)),
+        });
+    }
+    Ok(entries)
+}
+
+fn rows_of(result: Result<Vec<TrackRow>, sqlx::Error>) -> AppResult<Vec<TrackRow>> {
+    result.map_err(|e| AppError::Internal(e.into()))
+}
+
+#[derive(Deserialize)]
+struct AlbumQuery {
+    album: String,
+    #[serde(default)]
+    artist: Option<String>,
+}
+
+/// Python `download_album`.
+async fn download_album(
+    State(app): State<AppState>,
+    DownloadUser(_user): DownloadUser,
+    Query(q): Query<AlbumQuery>,
+) -> AppResult<Response> {
+    let rows = if let Some(artist) = q.artist.as_deref().filter(|a| !a.is_empty()) {
+        rows_of(
+            sqlx::query_as(
+                "SELECT file_path, disc_number, track_number, title FROM tracks
+                 WHERE album = ? AND artist = ?
+                 ORDER BY COALESCE(disc_number, 1), COALESCE(track_number, 999999), id",
+            )
+            .bind(&q.album)
+            .bind(artist)
+            .fetch_all(&app.pool)
+            .await,
+        )?
+    } else {
+        rows_of(
+            sqlx::query_as(
+                "SELECT file_path, disc_number, track_number, title FROM tracks
+                 WHERE album = ?
+                 ORDER BY COALESCE(disc_number, 1), COALESCE(track_number, 999999), id",
+            )
+            .bind(&q.album)
+            .fetch_all(&app.pool)
+            .await,
+        )?
+    };
+
+    if rows.is_empty() {
+        return Err(AppError::NotFound("No tracks found for this album".into()));
+    }
+
+    let suffix = q
+        .artist
+        .as_deref()
+        .filter(|a| !a.is_empty())
+        .map(|a| format!("_{a}"))
+        .unwrap_or_default();
+    let zip_name = zip_filename(&format!("{}{suffix}", q.album));
+    let entries = collect_entries(&app, rows, |disc, track, title, path| {
+        track_arcname(*disc, *track, title, path)
+    })?;
+    zip_response(entries, zip_name).await
+}
+
+#[derive(Deserialize)]
+struct TracksZipQuery {
+    ids: String,
+}
+
+/// Python `download_tracks_zip`.
+async fn download_tracks_zip(
+    State(app): State<AppState>,
+    DownloadUser(_user): DownloadUser,
+    Query(q): Query<TracksZipQuery>,
+) -> AppResult<Response> {
+    let ids: Vec<i64> = q
+        .ids
+        .split(',')
+        .filter_map(|x| x.trim().parse::<i64>().ok())
+        .collect();
+    if ids.is_empty() {
+        return Err(AppError::BadRequest("No valid track IDs".into()));
+    }
+    let placeholders = vec!["?"; ids.len()].join(",");
+    let sql = format!(
+        "SELECT file_path, disc_number, track_number, title FROM tracks
+         WHERE id IN ({placeholders}) ORDER BY id"
+    );
+    let mut query = sqlx::query_as(&sql);
+    for id in &ids {
+        query = query.bind(id);
+    }
+    let rows = rows_of(query.fetch_all(&app.pool).await)?;
+    if rows.is_empty() {
+        return Err(AppError::NotFound("No tracks found".into()));
+    }
+    let entries = collect_entries(&app, rows, |disc, track, title, path| {
+        track_arcname(*disc, *track, title, path)
+    })?;
+    zip_response(entries, "tracks.zip".to_string()).await
+}
+
+/// Python `download_track_zip`.
+async fn download_track_zip(
+    State(app): State<AppState>,
+    DownloadUser(_user): DownloadUser,
+    Path(track_id): Path<i64>,
+) -> AppResult<Response> {
+    let row: Option<TrackRow> = sqlx::query_as(
+        "SELECT file_path, disc_number, track_number, title FROM tracks WHERE id = ?",
+    )
+    .bind(track_id)
+    .fetch_optional(&app.pool)
+    .await
+    .map_err(|e| AppError::Internal(e.into()))?;
+    let Some(row) = row else {
+        return Err(AppError::NotFound("Track not found".into()));
+    };
+
+    let path = PathBuf::from(&row.0);
+    if !path.exists() {
+        return Err(AppError::NotFound("File not found on disk".into()));
+    }
+    if !within_music_dir(&path, &app.config.music_dir) {
+        return Err(AppError::Forbidden("Forbidden".into()));
+    }
+
+    let zip_name = zip_filename(row.3.as_deref().unwrap_or("track"));
+    let entries = vec![ZipEntry {
+        arcname: single_arcname(&row.3, &path),
+        src: path,
+    }];
+    zip_response(entries, zip_name).await
+}
+
+/// Python `download_playlist`.
+async fn download_playlist(
+    State(app): State<AppState>,
+    DownloadUser(_user): DownloadUser,
+    Path(playlist_id): Path<i64>,
+) -> AppResult<Response> {
+    let rows = rows_of(
+        sqlx::query_as(
+            "SELECT t.file_path, t.disc_number, t.track_number, t.title
+             FROM tracks t JOIN playlist_tracks pt ON t.id = pt.track_id
+             WHERE pt.playlist_id = ? ORDER BY pt.position",
+        )
+        .bind(playlist_id)
+        .fetch_all(&app.pool)
+        .await,
+    )?;
+    if rows.is_empty() {
+        return Err(AppError::NotFound("No tracks in playlist".into()));
+    }
+    let name: Option<(String,)> = sqlx::query_as("SELECT name FROM playlists WHERE id = ?")
+        .bind(playlist_id)
+        .fetch_optional(&app.pool)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+
+    let zip_name = zip_filename(name.map(|(n,)| n).as_deref().unwrap_or("playlist"));
+    let entries = collect_entries(&app, rows, |disc, track, title, path| {
+        track_arcname(*disc, *track, title, path)
+    })?;
+    zip_response(entries, zip_name).await
 }

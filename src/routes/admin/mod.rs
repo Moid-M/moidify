@@ -3,9 +3,8 @@
 //!   - `users.rs`   — user CRUD, sessions, unlock, registration toggle
 //!   - `library.rs` — upload, metadata edit, delete, lyrics ops, covers
 //!   - `system.rs`  — stats, dashboard, db tools, resources, server-info
+//!   - `import.rs`  — import-url / import-album / import-status / search-album
 //!   - this file    — scanner status, rescan, rescan schedule
-//!
-//! Import endpoints (import-url/import-album/search-album) come in Phase 8.
 
 use axum::extract::State;
 use axum::routing::{get, post};
@@ -18,6 +17,7 @@ use crate::error::AppResult;
 use crate::scanner;
 use crate::state::AppState;
 
+mod import;
 mod library;
 mod system;
 mod users;
@@ -27,6 +27,7 @@ pub fn router() -> Router<AppState> {
         .merge(users::router())
         .merge(library::router())
         .merge(system::router())
+        .merge(import::router())
         .route("/api/admin/scanner", get(scanner_status))
         .route("/api/admin/rescan", post(rescan))
         .route(

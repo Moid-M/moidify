@@ -333,7 +333,7 @@ function downloadTrack(trackId, title) {
 
 function downloadTrackZip(trackId, title) {
   var a = document.createElement('a');
-  a.href = '/api/download/track-zip/' + trackId;
+  a.href = '/api/download/track-zip/' + trackId + '?token=' + encodeURIComponent(state.token || '');
   a.download = (title || 'track') + '.zip';
   document.body.appendChild(a);
   a.click();
@@ -384,7 +384,7 @@ function downloadPlaylistRaw(playlistId) {
 
 function downloadPlaylistZip(playlistId, name) {
   var a = document.createElement('a');
-  a.href = '/api/download/playlist/' + playlistId;
+  a.href = '/api/download/playlist/' + playlistId + '?token=' + encodeURIComponent(state.token || '');
   a.download = (name || 'playlist') + '.zip';
   document.body.appendChild(a);
   a.click();
@@ -417,6 +417,7 @@ function renderPinnedPlaylists() {
 function downloadAlbum(albumName, artistName) {
   var url = '/api/download/album?album=' + encodeURIComponent(albumName);
   if (artistName) url += '&artist=' + encodeURIComponent(artistName);
+  url += '&token=' + encodeURIComponent(state.token || '');
   var a = document.createElement('a');
   a.href = url;
   a.download = albumName + '.zip';

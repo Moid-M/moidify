@@ -70,7 +70,7 @@ impl Default for Scanner {
     }
 }
 
-fn push_error(st: &mut ScanStatus, msg: String) {
+pub(crate) fn push_error(st: &mut ScanStatus, msg: String) {
     st.errors.push(msg);
     if st.errors.len() > MAX_ERRORS {
         let len = st.errors.len();

@@ -7,6 +7,7 @@ use crate::state::AppState;
 
 pub mod admin;
 pub mod auth;
+pub mod lastfm;
 pub mod pages;
 pub mod player;
 pub mod playlists;
@@ -33,6 +34,7 @@ pub fn api_router() -> Router<AppState> {
         .merge(playlists::router())
         .merge(player::router())
         .merge(admin::router())
+        .merge(lastfm::router())
         .merge(subsonic::router())
 }
 
