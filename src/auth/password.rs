@@ -99,52 +99,41 @@ pub fn validate_password(pwd: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Email format check (same regex intent as Python).
+/// Email format check — parity with Python
+/// `re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', body.email.strip())`.
+///
+/// Phase 5: the previous hand-rolled loop only guarded the *first* `@`, so
+/// `a@b@c.com` was accepted — Python's `[^@\s]` in the domain makes a second
+/// `@` impossible. Also switches the whitespace test from ASCII-only to
+/// Unicode (`char::is_whitespace` ≈ Python's `\s` for `str` patterns).
 pub fn validate_email(email: &str) -> Result<(), String> {
     let e = email.trim();
     if e.is_empty() {
         return Ok(());
     }
-    // ^[^@\s]+@[^@\s]+\.[^@\s]+$
-    let bytes = e.as_bytes();
-    let mut seen_at = false;
-    let mut seen_dot_after_at = false;
-    let mut local = 0usize;
-    let mut domain = 0usize;
-    let mut after_dot = 0usize;
-    for (i, &b) in bytes.iter().enumerate() {
-        match b {
-            b'@' if !seen_at => {
-                if local == 0 {
-                    return Err("Invalid email format".into());
-                }
-                seen_at = true;
-            }
-            b'.' if seen_at => {
-                if domain == 0 {
-                    return Err("Invalid email format".into());
-                }
-                seen_dot_after_at = true;
-                after_dot = 0;
-            }
-            b if b.is_ascii_whitespace() => return Err("Invalid email format".into()),
-            _ => {
-                if !seen_at {
-                    local += 1;
-                } else {
-                    domain += 1;
-                    if seen_dot_after_at {
-                        after_dot += 1;
-                    }
-                }
-            }
-        }
-        let _ = i;
+    let invalid = || "Invalid email format".to_string();
+
+    // No whitespace anywhere (Python's `\s` applies to the whole pattern).
+    if e.chars().any(|c| c.is_whitespace()) {
+        return Err(invalid());
     }
-    if !seen_at || !seen_dot_after_at || after_dot == 0 || domain == 0 {
-        return Err("Invalid email format".into());
+
+    // Split on the first '@'; the domain must not contain another one
+    // (Python's `[^@\s]+` covers both halves).
+    let mut split = e.splitn(2, '@');
+    let (Some(local), Some(domain)) = (split.next(), split.next()) else {
+        return Err(invalid());
+    };
+    if local.is_empty() || domain.is_empty() || domain.contains('@') {
+        return Err(invalid());
     }
-    Ok(())
+
+    // Domain needs `label.label` — at least one char before the first dot
+    // and at least one after it.
+    match domain.find('.') {
+        Some(dot) if dot > 0 && dot + 1 < domain.len() => Ok(()),
+        _ => Err(invalid()),
+    }
 }
 
 #[cfg(test)]
@@ -197,5 +186,22 @@ mod tests {
         assert!(validate_email("a@b").is_err());
         assert!(validate_email("@b.co").is_err());
         assert!(validate_email("a@.co").is_err());
+
+        // Phase 5: Python's `[^@\s]` forbids a second '@' — the old loop
+        // only guarded the first one and counted the rest as domain text.
+        assert!(validate_email("a@b@c.com").is_err());
+        assert!(validate_email("a@b@c").is_err());
+
+        assert!(validate_email("a b@c.com").is_err(), "inner space");
+        assert!(validate_email("a@b .com").is_err(), "domain space");
+        assert!(validate_email("a@b.\tco").is_err(), "tab");
+        assert!(
+            validate_email("  a@b.co  ").is_ok(),
+            "outer space is trimmed"
+        );
+        assert!(validate_email("a@b.").is_err(), "empty label after dot");
+        assert!(validate_email("a@b..com").is_ok(), "Python accepts this");
+        assert!(validate_email("a@b.c").is_ok());
+        assert!(validate_email("user@例え.jp").is_ok(), "non-ASCII allowed");
     }
 }

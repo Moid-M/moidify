@@ -8,6 +8,7 @@ use axum::{Json, Router};
 use serde_json::json;
 use sqlx::Row;
 
+use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 
 pub fn router() -> Router<AppState> {
@@ -21,11 +22,11 @@ pub fn router() -> Router<AppState> {
         .route("/api/player/now-playing", get(now_playing))
 }
 
-fn static_file(name: &str) -> Result<Response, StatusCode> {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("static")
-        .join(name);
-    match std::fs::read(&path) {
+async fn static_file(name: &str) -> Result<Response, StatusCode> {
+    // Phase 5: runtime install root (was `env!("CARGO_MANIFEST_DIR")`), and
+    // `tokio::fs` instead of blocking the runtime worker on every page load.
+    let path = crate::config::base_dir().join("static").join(name);
+    match tokio::fs::read(&path).await {
         Ok(bytes) => Ok((
             StatusCode::OK,
             [("content-type", "text/html; charset=utf-8")],
@@ -37,19 +38,19 @@ fn static_file(name: &str) -> Result<Response, StatusCode> {
 }
 
 async fn index() -> Result<Response, StatusCode> {
-    static_file("index.html")
+    static_file("index.html").await
 }
 
 async fn admin_page() -> Result<Response, StatusCode> {
-    static_file("admin.html")
+    static_file("admin.html").await
 }
 
 async fn shared_playlist_page() -> Result<Response, StatusCode> {
-    static_file("shared.html")
+    static_file("shared.html").await
 }
 
 async fn shared_album_page() -> Result<Response, StatusCode> {
-    static_file("shared-album.html")
+    static_file("shared-album.html").await
 }
 
 /// Setup page — redirect to / if an admin already exists (same as Python).
@@ -64,7 +65,7 @@ async fn setup_page(State(app): State<AppState>) -> Result<Response, StatusCode>
                 .into_response(),
         );
     }
-    static_file("setup.html")
+    static_file("setup.html").await
 }
 
 /// Server-generated share page with OG tags + inline player.
@@ -134,7 +135,10 @@ async fn shared_track_page(
         .into_response()
 }
 
-async fn now_playing(State(app): State<AppState>) -> Json<serde_json::Value> {
+/// Phase 5: a database failure used to be `.ok().flatten()`-ed into the
+/// "nothing is playing" response — the client saw a healthy 200 with null
+/// fields while the DB was actually down. Errors now propagate.
+async fn now_playing(State(app): State<AppState>) -> AppResult<Json<serde_json::Value>> {
     let row = sqlx::query(
         r#"SELECT t.id, t.title, t.artist, t.album, t.duration
            FROM play_history ph JOIN tracks t ON ph.track_id = t.id
@@ -142,10 +146,9 @@ async fn now_playing(State(app): State<AppState>) -> Json<serde_json::Value> {
     )
     .fetch_optional(&app.pool)
     .await
-    .ok()
-    .flatten();
+    .map_err(|e| AppError::Internal(e.into()))?;
 
-    match row {
+    Ok(match row {
         Some(r) => Json(json!({
             "id": r.get::<Option<i64>, _>("id"),
             "title": r.get::<Option<String>, _>("title"),
@@ -156,7 +159,7 @@ async fn now_playing(State(app): State<AppState>) -> Json<serde_json::Value> {
         None => Json(json!({
             "id": null, "title": null, "artist": null, "album": null, "duration": null
         })),
-    }
+    })
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────

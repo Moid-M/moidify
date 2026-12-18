@@ -38,14 +38,51 @@ async fn main() -> anyhow::Result<()> {
     moidify::scanner::spawn_startup(state.clone());
     let app = build_router(state);
 
-    let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{}", config.port)).await?;
-    tracing::info!("listening on 0.0.0.0:{}", config.port);
+    // Phase 5: graceful shutdown — Ctrl-C / SIGTERM stop accepting new
+    // connections and let in-flight requests finish instead of killing the
+    // process mid-response.
+    let bind = format!("{}:{}", config.bind, config.port);
+    let listener = tokio::net::TcpListener::bind(&bind).await?;
+    tracing::info!("listening on {bind}");
     // connect_info: the login/register rate limiter needs the peer IP
     // (`ClientIp` extension), which only exists with this make service.
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
+    .with_graceful_shutdown(shutdown_signal())
     .await?;
+    tracing::info!("shutdown complete");
     Ok(())
+}
+
+/// Wait for Ctrl-C (all platforms) or SIGTERM (unix).
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        if let Err(e) = tokio::signal::ctrl_c().await {
+            tracing::warn!(error = %e, "failed to install Ctrl-C handler");
+            std::future::pending::<()>().await;
+        }
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        use tokio::signal::unix::{signal, SignalKind};
+        match signal(SignalKind::terminate()) {
+            Ok(mut s) => s.recv().await,
+            Err(e) => {
+                tracing::warn!(error = %e, "failed to install SIGTERM handler");
+                std::future::pending::<()>().await;
+            }
+        };
+    };
+
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => {},
+        _ = terminate => {},
+    }
+    tracing::info!("shutdown signal received — draining connections");
 }

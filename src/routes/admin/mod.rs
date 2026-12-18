@@ -1,4 +1,4 @@
-//! Admin endpoints — router assembly + scanner/rescan (Phase 5).
+//! Admin endpoints — router assembly + scanner/rescan.
 //! Byte-compatible with Python `routes/admin.py`:
 //!   - `users.rs`   — user CRUD, sessions, unlock, registration toggle
 //!   - `library.rs` — upload, metadata edit, delete, lyrics ops, covers

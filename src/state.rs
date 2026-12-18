@@ -70,6 +70,23 @@ impl DownloadJob {
 /// `DOWNLOAD_LOCK`.
 pub type DownloadJobs = Arc<tokio::sync::Mutex<Vec<(String, DownloadJob)>>>;
 
+/// Phase 5: progress of the background lyrics scan.
+///
+/// `scan_all_lyrics` used to run inline in the request handler — with the
+/// 300 ms LRCLIB throttle a 500-track library held the HTTP connection open
+/// for minutes (and the browser/proxy eventually gave up). The work now runs
+/// in a spawned task and the UI polls `GET /api/admin/lyrics/scan-status`.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct LyricsScanStatus {
+    pub running: bool,
+    /// `true` once a run has finished (including the empty-library fast path).
+    pub done: bool,
+    pub total: i64,
+    pub scanned: i64,
+    pub found: i64,
+    pub errors: i64,
+}
+
 /// Shared server state passed to every handler via `State<AppState>`.
 #[derive(Clone)]
 pub struct AppState {
@@ -83,6 +100,8 @@ pub struct AppState {
     pub scanner: Arc<Scanner>,
     /// Import jobs (Python: `DOWNLOAD_JOBS` + `DOWNLOAD_LOCK` in admin.py).
     pub download_jobs: DownloadJobs,
+    /// Phase 5: background lyrics-scan progress (see [`LyricsScanStatus`]).
+    pub lyrics_scan: Arc<tokio::sync::Mutex<LyricsScanStatus>>,
 }
 
 impl AppState {
@@ -95,6 +114,7 @@ impl AppState {
             transcode_sem: Arc::new(tokio::sync::Semaphore::new(10)),
             scanner: Arc::new(Scanner::new()),
             download_jobs: Arc::new(tokio::sync::Mutex::new(Vec::new())),
+            lyrics_scan: Arc::new(tokio::sync::Mutex::new(LyricsScanStatus::default())),
         }
     }
 }

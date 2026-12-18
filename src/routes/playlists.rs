@@ -530,9 +530,16 @@ async fn get_shared_album(
     let album: Option<String> = row.get("album");
     let artist: Option<String> = row.get("artist");
 
+    // Phase 5: `shared_albums.artist` stores the *album-artist key*
+    // (`album_artist` when present, else `artist`) — matching the raw
+    // `artist` column returned nothing for compilations/featured tracks
+    // whose per-track artist differs. Use the same identity expression as
+    // `list_albums`.
     let tracks = if let Some(ref a) = artist {
         sqlx::query(
-            "SELECT * FROM tracks WHERE album = ? AND artist = ? ORDER BY disc_number, track_number",
+            "SELECT * FROM tracks
+             WHERE album = ? AND COALESCE(NULLIF(album_artist,''), artist) = ?
+             ORDER BY disc_number, track_number",
         )
         .bind(album.as_deref().unwrap_or(""))
         .bind(a)
@@ -836,16 +843,20 @@ async fn check_favorite(
 
 async fn increment_play_count(
     State(app): State<AppState>,
+    OptionalUser(user): OptionalUser,
     Path(track_id): Path<i64>,
 ) -> AppResult<Json<Value>> {
-    // Anonymous by design (Python has no auth here).
+    // Anonymous by design (Python has no auth here) — but Phase 5 records
+    // WHO played when a token is supplied, so "recently played" can be
+    // scoped per user instead of showing the whole server's history.
     sqlx::query("UPDATE tracks SET play_count = COALESCE(play_count,0) + 1 WHERE id = ?")
         .bind(track_id)
         .execute(&app.pool)
         .await
         .map_err(|e| AppError::Internal(e.into()))?;
-    sqlx::query("INSERT INTO play_history (track_id) VALUES (?)")
+    sqlx::query("INSERT INTO play_history (track_id, user_id) VALUES (?, ?)")
         .bind(track_id)
+        .bind(user.map(|u| u.id))
         .execute(&app.pool)
         .await
         .map_err(|e| AppError::Internal(e.into()))?;

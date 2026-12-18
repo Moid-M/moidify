@@ -217,10 +217,14 @@ async fn play_stats(
     .await
     .map_err(|e| AppError::Internal(e.into()))?;
 
+    // Phase 5: `GROUP BY artist` bound to the raw `tracks.artist` column
+    // (SQLite resolves table columns over output aliases in GROUP BY), so
+    // one album-artist showed up as several rows with split play counts.
     let top_artists: Vec<(Option<String>, Option<i64>)> = sqlx::query_as(
         r#"SELECT COALESCE(NULLIF(album_artist,''), artist) as artist, COALESCE(SUM(play_count),0) as play_count
            FROM tracks WHERE artist IS NOT NULL
-           GROUP BY artist ORDER BY play_count DESC LIMIT 10"#,
+           GROUP BY COALESCE(NULLIF(album_artist,''), artist)
+           ORDER BY play_count DESC LIMIT 10"#,
     )
     .fetch_all(&app.pool)
     .await
@@ -229,7 +233,8 @@ async fn play_stats(
     let top_albums: Vec<(Option<String>, Option<String>, Option<i64>)> = sqlx::query_as(
         r#"SELECT album, COALESCE(NULLIF(album_artist,''), artist) as artist, COALESCE(SUM(play_count),0) as play_count
            FROM tracks WHERE album IS NOT NULL
-           GROUP BY album, artist ORDER BY play_count DESC LIMIT 10"#,
+           GROUP BY album, COALESCE(NULLIF(album_artist,''), artist)
+           ORDER BY play_count DESC LIMIT 10"#,
     )
     .fetch_all(&app.pool)
     .await
@@ -284,10 +289,11 @@ async fn resources(
 
 /// Python `admin_server_info`.
 ///
-/// Key set matches Python exactly (`python_version`, `platform`, …) because
-/// the untouched frontend renders those keys. Values differ where the stack
-/// differs: `python_version` reports the Rust build, `mutagen_version`
-/// reports lofty. `yt_dlp_version` shells out like Python.
+/// Key set matches Python exactly (`python_version`, `platform`, …) so the
+/// JSON contract stays stable; values differ where the stack differs:
+/// `python_version` reports the Rust build (rendered as "Server" in the UI),
+/// `mutagen_version` reports lofty (rendered as "Tags"). `yt_dlp_version`
+/// shells out like Python.
 async fn server_info(
     State(app): State<AppState>,
     AdminUser(_user): AdminUser,
@@ -309,7 +315,9 @@ async fn server_info(
         "mutagen_version": mutagen_version,
         "yt_dlp_version": yt_dlp_version,
         "music_dir": app.config.music_dir.to_string_lossy(),
-        "base_dir": Path::new(env!("CARGO_MANIFEST_DIR")).to_string_lossy(),
+        // Phase 5: runtime install root — this used to report the compile
+        // time source directory, which is meaningless on a deployed binary.
+        "base_dir": crate::config::base_dir().to_string_lossy(),
     })))
 }
 

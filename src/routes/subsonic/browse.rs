@@ -22,23 +22,31 @@ use crate::state::AppState;
 
 const DISTINCT_ARTISTS: &str =
     "SELECT DISTINCT COALESCE(NULLIF(album_artist,''), artist) as artist \
-                                FROM tracks WHERE artist IS NOT NULL ORDER BY artist";
+                                FROM tracks WHERE artist IS NOT NULL \
+                                ORDER BY COALESCE(NULLIF(album_artist,''), artist)";
 
+// Phase 5: group by the *displayed* artist — bare `GROUP BY artist` binds to
+// the raw `tracks.artist` column (SQLite resolves the table column over the
+// output alias), which split one album-artist into several rows with
+// identical names. Python has the same quirk; the port fixes it.
 const ARTIST_GROUPS: &str = "SELECT COALESCE(NULLIF(album_artist,''), artist) as artist, \
                               COUNT(*) as track_count, COUNT(DISTINCT album) as album_count \
-                              FROM tracks WHERE artist IS NOT NULL GROUP BY artist ORDER BY artist";
+                              FROM tracks WHERE artist IS NOT NULL \
+                              GROUP BY COALESCE(NULLIF(album_artist,''), artist) \
+                              ORDER BY COALESCE(NULLIF(album_artist,''), artist)";
 
 const ARTIST_SEARCH: &str = "SELECT DISTINCT COALESCE(NULLIF(album_artist,''), artist) as artist, \
                               COUNT(*) as track_count, COUNT(DISTINCT album) as album_count \
                               FROM tracks WHERE artist LIKE ? OR album_artist LIKE ? \
-                              GROUP BY artist ORDER BY artist LIMIT ?";
+                              GROUP BY COALESCE(NULLIF(album_artist,''), artist) \
+                              ORDER BY COALESCE(NULLIF(album_artist,''), artist) LIMIT ?";
 
 const ARTIST_ALBUMS: &str =
     "SELECT album, MIN(COALESCE(NULLIF(album_artist,''), artist)) as artist, \
                               COUNT(*) as track_count, MAX(has_cover) as has_cover, \
                               MIN(id) as cover_track_id FROM tracks \
                               WHERE album IS NOT NULL \
-                              GROUP BY album \
+                              GROUP BY album, COALESCE(NULLIF(album_artist,''), artist) \
                               HAVING MIN(COALESCE(NULLIF(album_artist,''), artist)) = ? \
                               ORDER BY album";
 
@@ -47,23 +55,26 @@ const ALBUM_GROUPS: &str =
                              COUNT(*) as track_count, MAX(has_cover) as has_cover, \
                              MIN(id) as cover_track_id, MIN(year) as year, MIN(genre) as genre \
                              FROM tracks WHERE album IS NOT NULL \
-                             GROUP BY album";
+                             GROUP BY album, COALESCE(NULLIF(album_artist,''), artist)";
 
 const ALBUM_GROUPS_DIR: &str =
     "SELECT album, MIN(COALESCE(NULLIF(album_artist,''), artist)) as artist, \
                                  COUNT(*) as track_count, MAX(has_cover) as has_cover, \
                                  MIN(id) as cover_track_id FROM tracks WHERE album IS NOT NULL \
-                                 GROUP BY album";
+                                 GROUP BY album, COALESCE(NULLIF(album_artist,''), artist)";
 
+// Phase 5: albums are identified by (album, album_artist-or-artist) — the
+// port had dropped the second GROUP BY key, so same-titled albums by
+// different artists collapsed into one row and their `al_*` ids collided.
 const ALBUM_TRACKS: &str = "SELECT {cols} FROM tracks \
-                             WHERE album = ? \
+                             WHERE album = ? AND COALESCE(NULLIF(album_artist,''), artist) = ? \
                              ORDER BY COALESCE(disc_number, 1), COALESCE(track_number, 999999), id";
 
 const ALBUM_SEARCH: &str =
     "SELECT album, MIN(COALESCE(NULLIF(album_artist,''), artist)) as artist, \
                              COUNT(*) as track_count, MAX(has_cover) as has_cover, \
                              MIN(id) as cover_track_id FROM tracks WHERE album LIKE ? \
-                             GROUP BY album \
+                             GROUP BY album, COALESCE(NULLIF(album_artist,''), artist) \
                              ORDER BY album LIMIT ?";
 
 const SONG_SEARCH: &str = "SELECT {cols} FROM tracks \
@@ -177,7 +188,9 @@ pub async fn get_album(State(app): State<AppState>, Query(q): Query<Params>) -> 
 
     let tracks = fetch_tracks(
         &app.pool,
-        sqlx::query(&ALBUM_TRACKS.replace("{cols}", TRACK_COLS)).bind(target.album.clone()),
+        sqlx::query(&ALBUM_TRACKS.replace("{cols}", TRACK_COLS))
+            .bind(target.album.clone())
+            .bind(target.artist.clone()),
     )
     .await?;
 
@@ -238,7 +251,9 @@ pub async fn get_music_directory(
     if let Some(target) = albums.iter().find(|a| a.id() == id) {
         let tracks = fetch_tracks(
             &app.pool,
-            sqlx::query(&ALBUM_TRACKS.replace("{cols}", TRACK_COLS)).bind(target.album.clone()),
+            sqlx::query(&ALBUM_TRACKS.replace("{cols}", TRACK_COLS))
+                .bind(target.album.clone())
+                .bind(target.artist.clone()),
         )
         .await?;
         let mut directory = Elem::new("directory")
@@ -322,7 +337,9 @@ pub async fn get_album_list2(State(app): State<AppState>, Query(q): Query<Params
     let order = match q.list_type.as_deref().unwrap_or("random") {
         "newest" | "recent" => "ORDER BY created_at DESC",
         "alphabeticalByName" => "ORDER BY album",
-        "alphabeticalByArtist" => "ORDER BY artist",
+        // Phase 5: sort by the *displayed* artist — bare `ORDER BY artist`
+        // resolved to the raw `tracks.artist` column, not the aggregate.
+        "alphabeticalByArtist" => "ORDER BY MIN(COALESCE(NULLIF(album_artist,''), artist))",
         "frequent" => "ORDER BY play_count DESC",
         _ => "ORDER BY RANDOM()",
     };
@@ -330,7 +347,7 @@ pub async fn get_album_list2(State(app): State<AppState>, Query(q): Query<Params
         "SELECT album, MIN(COALESCE(NULLIF(album_artist,''), artist)) as artist, \
          COUNT(*) as track_count, MAX(has_cover) as has_cover, MIN(id) as cover_track_id \
          FROM tracks WHERE album IS NOT NULL \
-         GROUP BY album \
+         GROUP BY album, COALESCE(NULLIF(album_artist,''), artist) \
          {order} LIMIT ? OFFSET ?"
     );
     let albums = fetch_albums(&app.pool, sqlx::query(&sql).bind(size).bind(offset)).await?;

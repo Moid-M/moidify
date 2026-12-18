@@ -825,10 +825,30 @@ async function scanAllLyrics(force) {
     var r = await api('/api/admin/lyrics/scan-all'+(force?'?force=true':''), {method:'POST'});
     if (!r.ok) { var e = await r.json(); resultEl.textContent = 'Error: '+(e.detail||'Request failed'); resultEl.style.color = 'var(--danger)'; return; }
     var d = await r.json();
+    // Phase 5: the scan runs in a background task now (it used to hold this
+    // request open for minutes) — poll until it reports done.
+    if (d.status === 'running') d = await pollLyricsScan(resultEl);
     resultEl.textContent = 'Scanned '+d.scanned+' track(s), found '+d.found+' lyrics'+(d.errors?' ('+d.errors+' errors)':'');
     resultEl.style.color = d.found > 0 ? 'var(--accent)' : 'var(--text2)';
     loadTracks();
   } catch(e) { resultEl.textContent = 'Error: '+e.message; resultEl.style.color = 'var(--danger)'; }
+}
+
+function pollLyricsScan(resultEl) {
+  return new Promise(function(resolve, reject) {
+    var attempts = 0;
+    var timer = setInterval(function() {
+      attempts++;
+      if (attempts > 3600) { clearInterval(timer); reject(new Error('lyrics scan timed out')); return; }
+      api('/api/admin/lyrics/scan-status').then(function(r) {
+        if (!r.ok) throw new Error('status request failed');
+        return r.json();
+      }).then(function(s) {
+        if (s.status === 'done' || s.running === false) { clearInterval(timer); resolve(s); return; }
+        resultEl.textContent = 'Scanned '+s.scanned+' / '+s.total+' track(s)...';
+      }).catch(function(e) { clearInterval(timer); reject(e); });
+    }, 500);
+  });
 }
 
 async function fetchTrackLyrics(id) {
@@ -1327,9 +1347,11 @@ async function loadServerInfo() {
     var d = await r.json();
     document.getElementById('server-info').innerHTML =
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
-      '<span>Python: <strong>' + esc(d.python_version) + '</strong></span>' +
+      // Phase 5: keys keep their Python names (server contract), but the
+      // labels no longer claim we're running Python/Mutagen.
+      '<span>Server: <strong>' + esc(d.python_version) + '</strong></span>' +
       '<span>Platform: <strong>' + esc(d.platform) + '</strong></span>' +
-      (d.mutagen_version ? '<span>Mutagen: <strong>' + esc(d.mutagen_version) + '</strong></span>' : '') +
+      (d.mutagen_version ? '<span>Tags: <strong>' + esc(d.mutagen_version) + '</strong></span>' : '') +
       (d.yt_dlp_version ? '<span>yt-dlp: <strong>' + esc(d.yt_dlp_version) + '</strong></span>' : '') +
       (d.process_uptime ? '<span>Uptime: <strong>' + esc(d.process_uptime) + '</strong></span>' : '') +
       '<span>Server time: <strong>' + esc(d.server_time) + '</strong></span>' +

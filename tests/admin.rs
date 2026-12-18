@@ -223,6 +223,26 @@ async fn insert_track(pool: &sqlx::SqlitePool, file_path: &str) -> i64 {
     result.last_insert_rowid()
 }
 
+/// Phase 5: insert a track with explicit identity fields; returns its id.
+async fn insert_full_track(pool: &sqlx::SqlitePool, title: &str, artist: &str, album: &str) -> i64 {
+    // `tracks.file_path` is UNIQUE — give each fixture its own path.
+    let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM tracks")
+        .fetch_one(pool)
+        .await
+        .expect("count");
+    let result = sqlx::query(
+        "INSERT INTO tracks (file_path, title, artist, album, duration) VALUES (?, ?, ?, ?, 1.0)",
+    )
+    .bind(format!("/music/{n}-{title}.mp3"))
+    .bind(title)
+    .bind(artist)
+    .bind(album)
+    .execute(pool)
+    .await
+    .unwrap();
+    result.last_insert_rowid()
+}
+
 // ── Auth matrix ───────────────────────────────────────────────────────────────
 
 #[tokio::test]
@@ -347,6 +367,40 @@ async fn admin_dashboard_and_plays_and_trends() {
 }
 
 // ── Server info / resources / db tools ───────────────────────────────────────
+
+/// Phase 5: `top_artists`/`top_albums` group on the COALESCE key they select,
+/// so one album artist's plays are summed into a single row instead of being
+/// split across every per-track artist name.
+#[tokio::test]
+async fn admin_play_stats_group_artists_and_albums_by_identity() {
+    let t = test_app().await;
+    let token = setup_admin(t.router()).await;
+
+    for (title, artist) in [("Guest One", "Guest A"), ("Guest Two", "Guest B")] {
+        let id = insert_full_track(&t.pool, title, artist, "Compilation").await;
+        sqlx::query(
+            "UPDATE tracks SET album_artist = 'Various Artists', play_count = 3 WHERE id = ?",
+        )
+        .bind(id)
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    }
+
+    let (status, json) = get_auth(t.router(), "/api/admin/plays", &token).await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+
+    let artists = json["top_artists"].as_array().expect("array");
+    assert_eq!(artists.len(), 1, "split artist rows: {json}");
+    assert_eq!(artists[0]["artist"], "Various Artists");
+    assert_eq!(artists[0]["play_count"], 6);
+
+    let albums = json["top_albums"].as_array().expect("array");
+    assert_eq!(albums.len(), 1, "split album rows: {json}");
+    assert_eq!(albums[0]["album"], "Compilation");
+    assert_eq!(albums[0]["artist"], "Various Artists");
+    assert_eq!(albums[0]["play_count"], 6);
+}
 
 #[tokio::test]
 async fn admin_server_info_shape() {

@@ -1,5 +1,10 @@
 # Moidify code review (static pass, no compile)
 
+> **Note (Phase 5):** line numbers below refer to the snapshot the review was
+> written against and have since drifted — use the paths, not the lines.
+> Findings that have since been addressed are collected in
+> [Resolution status](#resolution-status-phase-5) at the bottom.
+
 ## Backend (Rust)
 
 - `src/routes/tracks.rs`: `list_albums` now groups by album name only; `list_album_tracks` ignores the artist filter. Watch for collisions when two unrelated artists share an album name.
@@ -25,8 +30,7 @@
 - Many `unwrap`/`expect` remain (mostly tests and infallible paths); review before release.
 - Compile-time static path (`env!("CARGO_MANIFEST_DIR")`) should become runtime config for portability.
 - No DB migration versioning yet.
-EOF
-echo done
+
 ---
 
 ## Backend agent findings (full pass)
@@ -41,7 +45,7 @@ echo done
 - `src/routes/subsonic/browse.rs:58-61` — `ALBUM_TRACKS` filters only by album.
 - `src/routes/subsonic/browse.rs:362-396` — `get_playlist` no ownership check (IDOR).
 - `src/scanner/mod.rs:108-118` — durations truncated to whole seconds (parity with Python).
-- `src/auth/password.rs:460-476` — failed-attempt exponentiation can overflow; cap attempts.
+- `src/auth/ratelimit.rs` / `src/routes/auth.rs::increment_failed_attempts` — failed-attempt exponentiation can overflow; cap attempts.
 
 ### Security
 - `src/lib.rs:30` — `CorsLayer::permissive()`.
@@ -52,7 +56,7 @@ echo done
 
 ### SQL / data
 - `src/db/schema.rs:97` — table name interpolation in PRAGMA.
-- `src/db/connect.rs:12-23` — no busy_timeout.
+- `src/db/mod.rs` (`db::connect`) — no busy_timeout.
 - `src/routes/tracks.rs:128-148` — N+1 fetch in search.
 
 ### Auth
@@ -113,3 +117,48 @@ echo done
 
 ### Playback / crossfade
 - Skipping mid-track during crossfade can leave the progress bar stuck; the new track's bar is not reset to 0 before starting. Reset `seek`/`--seek-pct`/time labels on track change.
+
+---
+
+## Resolution status (Phase 5)
+
+Status of each finding as of the Phase 5 pass. "Fixed" = the code no longer
+matches the description; "kept" = deliberate, with the reason.
+
+### Backend — fixed
+- Album grouping by name only (`tracks.rs`, `subsonic/browse.rs`) → identity is
+  now `(album, COALESCE(NULLIF(album_artist,''), artist))`; `ALBUM_TRACKS`
+  filters by artist again; `ARTIST_ALBUMS` no longer attributes albums to the
+  lexicographically smallest artist.
+- `scan_all_lyrics` blocking for minutes → runs as a background task with
+  `GET /api/admin/lyrics/scan-status` for polling.
+- LRCLIB throttle race (lock dropped before the sleep) → slots are reserved
+  under the lock; `Retry-After` now actually retries (capped backoff).
+- `list_duplicates` O(n²) self-join → single pass + in-memory grouping.
+- `list_tracks` N+1 fetch → one `SELECT *`; search-aware `COUNT(*)`.
+- Compile-time `env!("CARGO_MANIFEST_DIR")` paths → runtime
+  `config::base_dir()` (release binary is relocatable).
+- No graceful shutdown / hardcoded `0.0.0.0` bind → `with_graceful_shutdown`
+  + `MOIDIFY_BIND`/`config.json` `bind`.
+- `version.txt` (2.0) vs `Cargo.toml` (3.0.0) → single source of truth with a
+  drift test.
+- `current_time` unquoted in the `player_state` upsert; unbounded state JSON.
+- `validate_email` accepted `a@b@c.com`.
+- `get_cover`/`now_playing` swallowed DB errors → logged + 500.
+- `get_similar` matched every NULL-genre track; unclamped `limit`.
+- `play_history` had no `user_id` → per-user attribution + scoping.
+- `server_info` reported the build-time source dir as `base_dir`.
+- Stale comments ("Until lofty lands", "Phase 8", "not yet compiled").
+
+### Backend — kept (deliberate)
+- `now_playing`, subsonic `getNowPlaying`, admin `album_tracks` name-only
+  grouping: matches Python behavior, not flagged by this review.
+- `server_info` key names (`python_version`, `mutagen_version`) stay Python's
+  so the JSON contract doesn't break; the admin UI now labels them
+  "Server"/"Tags".
+- `scanner/mod.rs` whole-second durations: Python parity.
+
+### Not addressed in Phase 5
+- Frontend findings (player/progress/queue/lyrics/UI) → Phase 6.
+- `CODE_REVIEW.md` line numbers are historical; see the note at the top.
+

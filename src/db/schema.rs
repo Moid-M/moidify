@@ -73,6 +73,13 @@ pub async fn migrate(pool: &SqlitePool) -> anyhow::Result<()> {
             "token_hash",
             "ALTER TABLE sessions ADD COLUMN token_hash TEXT DEFAULT NULL",
         ),
+        // Phase 5: "recently played" used to be global — every user saw
+        // everyone else's history. Existing rows stay NULL (unattributable).
+        (
+            "play_history",
+            "user_id",
+            "ALTER TABLE play_history ADD COLUMN user_id INTEGER DEFAULT NULL",
+        ),
     ];
 
     for (table, column, stmt) in adds {
@@ -175,8 +182,10 @@ CREATE TABLE IF NOT EXISTS favorites (
 CREATE TABLE IF NOT EXISTS play_history (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     track_id INTEGER NOT NULL,
+    user_id INTEGER DEFAULT NULL,
     played_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (track_id) REFERENCES tracks(id) ON DELETE CASCADE
+    FOREIGN KEY (track_id) REFERENCES tracks(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS shared_playlists (
@@ -239,6 +248,7 @@ const INDEXES: &[&str] = &[
     "CREATE INDEX IF NOT EXISTS idx_tracks_file_hash ON tracks(file_hash)",
     "CREATE INDEX IF NOT EXISTS idx_tracks_cover_hash ON tracks(cover_hash)",
     "CREATE INDEX IF NOT EXISTS idx_play_history_played_at ON play_history(played_at)",
+    "CREATE INDEX IF NOT EXISTS idx_play_history_user_played ON play_history(user_id, played_at)",
     "CREATE INDEX IF NOT EXISTS idx_playlists_user_id ON playlists(user_id)",
     "CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id)",
     "CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at)",

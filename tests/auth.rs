@@ -114,6 +114,57 @@ async fn column_migration_adds_password_encrypted() {
     assert!(names.contains(&"is_admin".to_string()));
 }
 
+/// Phase 5: `play_history.user_id` is added to pre-existing databases, and
+/// rows written before the migration keep NULL (unattributable, shown to
+/// nobody) instead of being reassigned to some user.
+#[tokio::test]
+async fn column_migration_adds_play_history_user_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("mig-play.db");
+    let pool = db::connect(&db_path).await.unwrap();
+
+    // Old-shape table: no user_id column, one legacy row.
+    sqlx::query(
+        "CREATE TABLE play_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            track_id INTEGER NOT NULL,
+            played_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO play_history (track_id) VALUES (1)")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    db::init(&pool).await.unwrap();
+    db::init(&pool).await.unwrap(); // idempotent
+
+    let cols: Vec<(i64, String)> = sqlx::query_as("PRAGMA table_info(play_history)")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    let names: Vec<String> = cols.into_iter().map(|(_, n)| n).collect();
+    assert!(names.contains(&"user_id".to_string()), "{names:?}");
+
+    let (uid,): (Option<i64>,) = sqlx::query_as("SELECT user_id FROM play_history WHERE id = 1")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(uid, None, "legacy row must stay unattributed");
+
+    // The composite index the feed query relies on exists.
+    let idx: Vec<(String,)> = sqlx::query_as(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_play_history_user_played'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(idx.len(), 1);
+}
+
 // Need `db` in scope for schema tests.
 use moidify::db;
 

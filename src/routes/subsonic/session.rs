@@ -42,7 +42,7 @@ pub async fn get_license(State(app): State<AppState>, Query(q): Query<Params>) -
 /// `GET|POST /rest/scrobble` — bump play_count, append play_history.
 /// `id` or `trackId`; non-numeric → error 10 "Missing track id".
 pub async fn scrobble(State(app): State<AppState>, Query(q): Query<Params>) -> SubResult {
-    let _user = auth::require(&app, &q).await?;
+    let user = auth::require(&app, &q).await?;
 
     let raw =
         q.id.as_deref()
@@ -58,8 +58,9 @@ pub async fn scrobble(State(app): State<AppState>, Query(q): Query<Params>) -> S
         .execute(&app.pool)
         .await
         .map_err(|e| AppError::Internal(e.into()))?;
-    sqlx::query("INSERT INTO play_history (track_id) VALUES (?)")
+    sqlx::query("INSERT INTO play_history (track_id, user_id) VALUES (?, ?)")
         .bind(track_id)
+        .bind(user.id)
         .execute(&app.pool)
         .await
         .map_err(|e| AppError::Internal(e.into()))?;

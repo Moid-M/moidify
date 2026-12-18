@@ -60,6 +60,24 @@ fn empty_array() -> Value {
     json!([])
 }
 
+/// Phase 5: ceiling on the persisted `queue`/`shuffle_order` JSON. axum's
+/// default 2 MB body limit already rejects absurd requests; this additionally
+/// bounds what actually lands in `player_state` and is later serialized back
+/// to every client.
+const MAX_STATE_JSON: usize = 1_000_000;
+
+/// Phase 5: non-finite floats have no JSON/SQLite representation — binding
+/// one would store NULL and silently reset the position/volume.
+fn require_finite(name: &str, v: f64) -> Result<(), AppError> {
+    if v.is_finite() {
+        Ok(())
+    } else {
+        Err(AppError::BadRequest(format!(
+            "{name} must be a finite number"
+        )))
+    }
+}
+
 async fn get_state(
     State(app): State<AppState>,
     AuthUser(user): AuthUser,
@@ -118,15 +136,26 @@ async fn save_state(
     let queue = serde_json::to_string(&body.queue).map_err(|e| AppError::Internal(e.into()))?;
     let shuffle_order =
         serde_json::to_string(&body.shuffle_order).map_err(|e| AppError::Internal(e.into()))?;
+    if queue.len() > MAX_STATE_JSON || shuffle_order.len() > MAX_STATE_JSON {
+        return Err(AppError::BadRequest(
+            "Player state is too large to save".into(),
+        ));
+    }
+    require_finite("current_time", body.current_time)?;
+    require_finite("playback_speed", body.playback_speed)?;
+    require_finite("volume", body.volume)?;
     let now = chrono::Utc::now().timestamp();
 
+    // Phase 5: `current_time` is quoted here like it already is in
+    // `get_state` — `CURRENT_TIME` is a SQLite keyword and leaving it bare
+    // works only by the parser's grace.
     sqlx::query(
-        r#"INSERT INTO player_state (user_id, queue, current_index, current_time, shuffle,
+        r#"INSERT INTO player_state (user_id, queue, current_index, "current_time", shuffle,
                   repeat_mode, playback_speed, volume, shuffle_order, shuffle_index, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(user_id) DO UPDATE SET
              queue=excluded.queue, current_index=excluded.current_index,
-             current_time=excluded.current_time, shuffle=excluded.shuffle,
+             "current_time"=excluded."current_time", shuffle=excluded.shuffle,
              repeat_mode=excluded.repeat_mode, playback_speed=excluded.playback_speed,
              volume=excluded.volume, shuffle_order=excluded.shuffle_order,
              shuffle_index=excluded.shuffle_index, updated_at=excluded.updated_at"#,

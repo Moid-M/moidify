@@ -38,6 +38,14 @@ pub fn router() -> Router<AppState> {
 
 // ── Query params ────────────────────────────────────────────────────────────
 
+/// Phase 5: hard ceiling for one `/api/tracks` page (`limit=0` still means
+/// "no paging"). Keeps a crafted query string from requesting an unbounded
+/// response.
+const MAX_PAGE_LIMIT: i64 = 10_000;
+
+/// Phase 5: ceiling for `/api/tracks/{id}/similar`.
+const MAX_SIMILAR_LIMIT: i64 = 200;
+
 #[derive(Deserialize)]
 pub struct ListTracksQuery {
     search: Option<String>,
@@ -50,8 +58,10 @@ pub struct ListTracksQuery {
 #[derive(Deserialize)]
 struct AlbumTracksQuery {
     album: String,
+    /// Phase 5: honored like Python — without it the endpoint returned every
+    /// track sharing the album *name*, including other artists' albums.
     #[serde(default)]
-    _artist: Option<String>,
+    artist: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -91,83 +101,85 @@ async fn list_tracks(
     State(app): State<AppState>,
     Query(q): Query<ListTracksQuery>,
 ) -> AppResult<Json<Value>> {
-    let limit = q.limit.max(0);
+    // Phase 5: validate the paging inputs. `limit <= 0` keeps its original
+    // meaning of "no paging, return everything"; positive limits are capped
+    // so `?limit=999999999` can't ask for an unbounded page, and a negative
+    // offset is clamped to 0 instead of reaching SQLite.
+    let limit = q.limit.clamp(0, MAX_PAGE_LIMIT);
     let offset = q.offset.max(0);
     let limit_clause = if limit > 0 { " LIMIT ? OFFSET ?" } else { "" };
     let order =
         "ORDER BY COALESCE(NULLIF(album_artist,''), artist), album, disc_number, track_number";
 
-    let rows: Vec<sqlx::sqlite::SqliteRow> = if let Some(search) =
-        q.search.filter(|s| !s.is_empty())
-    {
+    // One predicate, shared by the page query and the count query. The
+    // LIKE patterns are bound, never interpolated — they come from the
+    // query string.
+    let mut clauses: Vec<String> = Vec::new();
+    let mut params: Vec<String> = Vec::new();
+    if let Some(search) = q.search.filter(|s| !s.is_empty()) {
         let safe = escape_like(&search);
         let normalized = normalize(&search);
         let like_pattern = format!("%{safe}%");
         let norm_pattern = format!("%{}%", escape_like(&normalized));
 
+        let mut raw: Vec<String> = Vec::new();
+        for col in ["title", "artist", "album"] {
+            raw.push(format!("{col} LIKE ? ESCAPE '\\'"));
+        }
+        clauses.push(format!("({})", raw.join(" OR ")));
+        for _ in 0..3 {
+            params.push(like_pattern.clone());
+        }
+
+        // Normalized spelling only differs from the raw one when the search
+        // contains accented/upper characters worth folding.
         if normalized.to_lowercase() != search.to_lowercase() {
-            let sql = format!(
-                "SELECT id FROM tracks WHERE title LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\' OR album LIKE ? ESCAPE '\\'
-                 OR title LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\' OR album LIKE ? ESCAPE '\\'
-                 {order} {limit_clause}"
-            );
-            let mut query = sqlx::query(&sql)
-                .bind(&like_pattern)
-                .bind(&like_pattern)
-                .bind(&like_pattern)
-                .bind(&norm_pattern)
-                .bind(&norm_pattern)
-                .bind(&norm_pattern);
-            if limit > 0 {
-                query = query.bind(limit).bind(offset);
+            let mut norm: Vec<String> = Vec::new();
+            for col in ["title", "artist", "album"] {
+                norm.push(format!("{col} LIKE ? ESCAPE '\\'"));
             }
-            query
-                .fetch_all(&app.pool)
-                .await
-                .map_err(|e| AppError::Internal(e.into()))?
-        } else {
-            let sql = format!(
-                "SELECT id FROM tracks WHERE title LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\' OR album LIKE ? ESCAPE '\\'
-                 {order} {limit_clause}"
-            );
-            let mut query = sqlx::query(&sql)
-                .bind(&like_pattern)
-                .bind(&like_pattern)
-                .bind(&like_pattern);
-            if limit > 0 {
-                query = query.bind(limit).bind(offset);
+            clauses.push(format!("({})", norm.join(" OR ")));
+            for _ in 0..3 {
+                params.push(norm_pattern.clone());
             }
-            query
-                .fetch_all(&app.pool)
-                .await
-                .map_err(|e| AppError::Internal(e.into()))?
         }
+    }
+    let where_clause = if clauses.is_empty() {
+        String::new()
+    } else if clauses.len() == 1 {
+        format!("WHERE {}", clauses[0])
     } else {
-        let sql = format!("SELECT id FROM tracks {order} {limit_clause}");
-        let mut query = sqlx::query(&sql);
-        if limit > 0 {
-            query = query.bind(limit).bind(offset);
-        }
-        query
-            .fetch_all(&app.pool)
-            .await
-            .map_err(|e| AppError::Internal(e.into()))?
+        format!("WHERE {} OR {}", clauses[0], clauses[1])
     };
 
-    // Fetch full rows preserving order
-    let mut tracks = Vec::with_capacity(rows.len());
-    for row in rows {
-        let id: i64 = row.get("id");
-        let t = fetch_track(&app, id, false).await?;
-        tracks.push(t);
+    // Phase 5: `SELECT *` straight away — the old `SELECT id` + per-id
+    // `fetch_track` issued one extra query per row (N+1).
+    let sql = format!("SELECT * FROM tracks {where_clause} {order} {limit_clause}");
+    let mut query = sqlx::query(&sql);
+    for p in &params {
+        query = query.bind(p);
     }
-
-    let (total,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM tracks")
-        .fetch_one(&app.pool)
+    if limit > 0 {
+        query = query.bind(limit).bind(offset);
+    }
+    let rows = query
+        .fetch_all(&app.pool)
         .await
         .map_err(|e| AppError::Internal(e.into()))?;
+    let tracks = rows_to_tracks(&rows);
 
     if limit > 0 {
+        // Phase 5: `total` used to be `COUNT(*) FROM tracks`, so a search
+        // reported the whole library size as its match count.
+        let count_sql = format!("SELECT COUNT(*) FROM tracks {where_clause}");
+        let mut count_query = sqlx::query_as::<_, (i64,)>(&count_sql);
+        for p in &params {
+            count_query = count_query.bind(p);
+        }
+        let (total,): (i64,) = count_query
+            .fetch_one(&app.pool)
+            .await
+            .map_err(|e| AppError::Internal(e.into()))?;
         Ok(Json(json!({
             "tracks": tracks,
             "total": total,
@@ -247,18 +259,26 @@ async fn get_similar(
     let album_artist = track.get::<Option<String>, _>("album_artist");
     let match_artist = album_artist.filter(|s| !s.is_empty()).or(artist);
 
+    // Phase 5: two fixes over the port —
+    //  1. `genre IS ?` matched *every* genre-less track whenever the source
+    //     track also had no genre, so "similar tracks" returned a random
+    //     slice of the whole library. Python only ever does `genre = ?`,
+    //     which is never true for NULL.
+    //  2. `limit` went straight into SQL: SQLite reads `LIMIT -1` as
+    //     "no limit", so `?limit=-1` dumped the entire library.
+    let limit = q.limit.clamp(0, MAX_SIMILAR_LIMIT);
+
     let ids: Vec<(i64,)> = sqlx::query_as(
         r#"SELECT DISTINCT id FROM tracks
-           WHERE id != ? AND (genre IS ? OR genre = ? OR artist = ?)
+           WHERE id != ? AND (genre = ? OR artist = ?)
            ORDER BY CASE WHEN artist = ? THEN 0 ELSE 1 END, RANDOM()
            LIMIT ?"#,
     )
     .bind(track_id)
     .bind(&genre)
-    .bind(&genre)
     .bind(&match_artist)
     .bind(&match_artist)
-    .bind(q.limit)
+    .bind(limit)
     .fetch_all(&app.pool)
     .await
     .map_err(|e| AppError::Internal(e.into()))?;
@@ -270,8 +290,9 @@ async fn get_similar(
     Ok(Json(serde_json::Value::Array(out)))
 }
 
-/// ReplayGain — reads the tag live from the file (lofty, Phase 5).
-/// Until lofty lands, returns gain: null (same shape as Python with no tag).
+/// ReplayGain — reads the tag live from the file via lofty.
+/// Returns `gain: null` when the tag is missing (same shape as Python with
+/// no tag).
 async fn get_gain(
     State(app): State<AppState>,
     Path(track_id): Path<i64>,
@@ -366,6 +387,11 @@ async fn list_albums(
     State(app): State<AppState>,
     Query(q): Query<GroupedQuery>,
 ) -> AppResult<Json<Value>> {
+    // Phase 5: an album is (name, artist) — grouping by name alone merged
+    // unrelated albums that happen to share a title (Python grouped by
+    // `album, COALESCE(NULLIF(album_artist,''), artist)`; the port
+    // regressed to `GROUP BY album`). `artist`/`album_artist` are
+    // aggregate-picked so they are deterministic within the group.
     let rows = sqlx::query(
         r#"SELECT album,
                   COALESCE(MIN(NULLIF(album_artist,'')), MIN(artist)) as artist,
@@ -374,8 +400,8 @@ async fn list_albums(
                   MAX(has_cover) as has_cover, MIN(id) as cover_track_id
            FROM tracks
            WHERE album IS NOT NULL
-           GROUP BY album
-           ORDER BY COALESCE(MIN(NULLIF(album_artist,'')), MIN(artist)), album"#,
+           GROUP BY album, COALESCE(NULLIF(album_artist,''), artist)
+           ORDER BY COALESCE(NULLIF(album_artist,''), artist), album"#,
     )
     .fetch_all(&app.pool)
     .await
@@ -458,15 +484,31 @@ async fn list_album_tracks(
     State(app): State<AppState>,
     Query(q): Query<AlbumTracksQuery>,
 ) -> AppResult<Json<Value>> {
-    // An album is identified by its name only — featuring artists on
-    // individual tracks must not split it into separate albums, so every
-    // track sharing the album name is returned regardless of artist.
-    let rows =
-        sqlx::query("SELECT * FROM tracks WHERE album = ? ORDER BY COALESCE(disc_number, 1), COALESCE(track_number, 999999), id")
-            .bind(&q.album)
-            .fetch_all(&app.pool)
-            .await
-            .map_err(|e| AppError::Internal(e.into()))?;
+    // Phase 5: identity is (album, artist) — the frontend already sends
+    // `artist`, but the port dropped the filter, so clicking one album
+    // returned every same-named album in the library too. When `artist` is
+    // omitted we keep the name-only fallback (Python does the same).
+    let rows = if let Some(artist) = q.artist.filter(|a| !a.is_empty()) {
+        sqlx::query(
+            "SELECT * FROM tracks
+             WHERE album = ? AND COALESCE(NULLIF(album_artist,''), artist) = ?
+             ORDER BY COALESCE(disc_number, 1), COALESCE(track_number, 999999), id",
+        )
+        .bind(&q.album)
+        .bind(&artist)
+        .fetch_all(&app.pool)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?
+    } else {
+        sqlx::query(
+            "SELECT * FROM tracks WHERE album = ?
+             ORDER BY COALESCE(disc_number, 1), COALESCE(track_number, 999999), id",
+        )
+        .bind(&q.album)
+        .fetch_all(&app.pool)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?
+    };
     Ok(Json(Value::Array(rows_to_tracks(&rows))))
 }
 
@@ -481,7 +523,7 @@ async fn list_artists(State(app): State<AppState>) -> AppResult<Json<Value>> {
            FROM tracks
            WHERE artist IS NOT NULL
            GROUP BY COALESCE(NULLIF(album_artist,''), artist)
-           ORDER BY artist"#,
+           ORDER BY COALESCE(NULLIF(album_artist,''), artist)"#,
     )
     .fetch_all(&app.pool)
     .await
@@ -574,14 +616,21 @@ async fn home_feed(State(app): State<AppState>, headers: HeaderMap) -> AppResult
     };
 
     // Recently played (only for logged-in users, per Python)
-    let recently_played = if user.is_some() {
+    //
+    // Phase 5: scoped to `ph.user_id` — it used to return the most recent
+    // plays of *any* user, so everyone on the server saw the same feed.
+    // Rows recorded before the `user_id` migration are NULL and therefore
+    // unattributable (they are not shown to anyone).
+    let recently_played = if let Some(u) = &user {
         let rows = sqlx::query(
             r#"SELECT DISTINCT t.* FROM play_history ph
                JOIN tracks t ON ph.track_id = t.id
+               WHERE ph.user_id = ?
                GROUP BY t.id
                ORDER BY MAX(ph.played_at) DESC
                LIMIT 20"#,
         )
+        .bind(u.id)
         .fetch_all(&app.pool)
         .await
         .map_err(|e| AppError::Internal(e.into()))?;
@@ -591,15 +640,22 @@ async fn home_feed(State(app): State<AppState>, headers: HeaderMap) -> AppResult
     };
 
     // Recommended albums (12 random)
+    //
+    // Phase 5: `GROUP BY t.album, t.artist` split a single (album,
+    // album_artist) group into several cards whenever the tracks carry
+    // different per-track artists — duplicate album cards on the home page.
+    // Group by the same identity key the JOIN matches on.
     let rec_album_rows = sqlx::query(
-        r#"SELECT t.album, t.artist, t.album_artist,
+        r#"SELECT t.album,
+                  COALESCE(MIN(NULLIF(t.album_artist,'')), MIN(t.artist)) as artist,
+                  MIN(NULLIF(t.album_artist,'')) as album_artist,
                   COUNT(*) as track_count, MAX(t.has_cover) as has_cover, MIN(t.id) as cover_track_id
            FROM tracks t JOIN (
                SELECT DISTINCT album, COALESCE(NULLIF(album_artist,''), artist) as artist_key
                FROM tracks WHERE album IS NOT NULL
                ORDER BY RANDOM() LIMIT 12
            ) r ON t.album = r.album AND COALESCE(NULLIF(t.album_artist,''), t.artist) = r.artist_key
-           GROUP BY t.album, t.artist"#,
+           GROUP BY t.album, COALESCE(NULLIF(t.album_artist,''), t.artist)"#,
     )
     .fetch_all(&app.pool)
     .await
@@ -693,34 +749,85 @@ async fn home_feed(State(app): State<AppState>, headers: HeaderMap) -> AppResult
 
 // ── Duplicates ──────────────────────────────────────────────────────────────
 
+/// Phase 5: single pass instead of a self-join.
+///
+/// The old SQL compared `LOWER(title)`/`LOWER(artist)` across every pair of
+/// rows with no index usable for those expressions — O(n²) with a function
+/// call per comparison, so a few thousand tracks made `/api/duplicates`
+/// crawl. Grouping by the same key in Rust is O(n) plus only the (small)
+/// pairs inside each group.
 async fn list_duplicates(State(app): State<AppState>) -> AppResult<Json<Value>> {
-    let rows = sqlx::query(
-        r#"SELECT t1.id as id1, t2.id as id2,
-                  t1.title, t1.artist, t1.album,
-                  t1.duration, t1.file_path as file1, t2.file_path as file2
-           FROM tracks t1
-           JOIN tracks t2 ON LOWER(t1.title) = LOWER(t2.title)
-                         AND LOWER(COALESCE(t1.artist,'')) = LOWER(COALESCE(t2.artist,''))
-                         AND ABS(COALESCE(t1.duration,0) - COALESCE(t2.duration,0)) < 2
-                         AND t1.id < t2.id
-           ORDER BY t1.title"#,
-    )
-    .fetch_all(&app.pool)
-    .await
-    .map_err(|e| AppError::Internal(e.into()))?;
+    struct Dup {
+        id: i64,
+        title: Option<String>,
+        artist: Option<String>,
+        album: Option<String>,
+        duration: Option<f64>,
+        file_path: String,
+    }
 
-    let out: Vec<Value> = rows
+    let rows: Vec<Dup> =
+        sqlx::query("SELECT id, title, artist, album, duration, file_path FROM tracks ORDER BY id")
+            .fetch_all(&app.pool)
+            .await
+            .map_err(|e| AppError::Internal(e.into()))?
+            .iter()
+            .map(|r| Dup {
+                id: r.get("id"),
+                title: r.get("title"),
+                artist: r.get("artist"),
+                album: r.get("album"),
+                duration: r.get("duration"),
+                file_path: r.get::<Option<String>, _>("file_path").unwrap_or_default(),
+            })
+            .collect();
+
+    // SQLite's LOWER() only folds ASCII, so `to_ascii_lowercase()` keeps the
+    // grouping identical to the query this replaces.
+    let mut groups: std::collections::HashMap<(String, String), Vec<usize>> =
+        std::collections::HashMap::new();
+    for (i, t) in rows.iter().enumerate() {
+        let key = (
+            t.title.as_deref().unwrap_or("").to_ascii_lowercase(),
+            t.artist.as_deref().unwrap_or("").to_ascii_lowercase(),
+        );
+        groups.entry(key).or_default().push(i);
+    }
+
+    // (sort key, index of t1, index of t2) — `t1.id < t2.id` holds because
+    // the rows were fetched in id order and indices increase with it.
+    let mut pairs: Vec<(&Option<String>, usize, usize)> = Vec::new();
+    for idxs in groups.values() {
+        for a in 0..idxs.len() {
+            for b in (a + 1)..idxs.len() {
+                let d1 = rows[idxs[a]].duration.unwrap_or(0.0);
+                let d2 = rows[idxs[b]].duration.unwrap_or(0.0);
+                if (d1 - d2).abs() < 2.0 {
+                    pairs.push((&rows[idxs[a]].title, idxs[a], idxs[b]));
+                }
+            }
+        }
+    }
+    // `ORDER BY t1.title` like the SQL did; ids break ties deterministically.
+    pairs.sort_by(|a, b| {
+        a.0.cmp(b.0)
+            .then_with(|| rows[a.1].id.cmp(&rows[b.1].id))
+            .then_with(|| rows[a.2].id.cmp(&rows[b.2].id))
+    });
+
+    let out: Vec<Value> = pairs
         .iter()
-        .map(|r| {
+        .map(|(_, i1, i2)| {
+            let (t1, t2) = (&rows[*i1], &rows[*i2]);
             json!({
-                "id1": r.get::<i64, _>("id1"),
-                "id2": r.get::<i64, _>("id2"),
-                "title": r.get::<Option<String>, _>("title"),
-                "artist": r.get::<Option<String>, _>("artist"),
-                "album": r.get::<Option<String>, _>("album"),
-                "duration": r.get::<Option<f64>, _>("duration"),
-                "file1": r.get::<String, _>("file1"),
-                "file2": r.get::<String, _>("file2"),
+                "id1": t1.id,
+                "id2": t2.id,
+                "title": t1.title,
+                "artist": t1.artist,
+                "album": t1.album,
+                "duration": t1.duration,
+                "file1": t1.file_path,
+                "file2": t2.file_path,
             })
         })
         .collect();
@@ -750,11 +857,12 @@ async fn artist_image(State(app): State<AppState>, Path(artist_name): Path<Strin
             .covers_dir
             .join(format!("artist_{cache_key}.{ext}"));
         if p.exists() {
-            return file_response(p, mt, 86400);
+            return file_response(p, mt, 86400).await;
         }
     }
 
-    // Deezer fetch — Phase 8 (services::artist_image). Until then, SVG fallback.
+    // Deezer fetch (services::artist_image); on failure the gradient SVG
+    // below is used as the fallback.
     if let Some(resp) =
         crate::services::artist_image::fetch_deezer(&safe_name, &cache_key, &app.config.covers_dir)
             .await
@@ -792,8 +900,10 @@ async fn artist_image(State(app): State<AppState>, Path(artist_name): Path<Strin
         .into_response()
 }
 
-fn file_response(path: std::path::PathBuf, mime: &str, max_age: u64) -> Response {
-    match std::fs::read(&path) {
+/// Phase 5: async — this ran `std::fs::read` directly inside the async
+/// handler, blocking a runtime worker thread for every image request.
+async fn file_response(path: std::path::PathBuf, mime: &str, max_age: u64) -> Response {
+    match tokio::fs::read(&path).await {
         Ok(bytes) => (
             StatusCode::OK,
             [

@@ -259,13 +259,20 @@ async fn serve_original_fallback(path: &FsPath) -> Response {
 // ── Cover ────────────────────────────────────────────────────────────────────
 
 async fn get_cover(State(app): State<AppState>, Path(track_id): Path<i64>) -> Response {
+    // Phase 5: a failed lookup used to `.ok()` its way into the placeholder
+    // branch, so a broken DB looked exactly like "this track has no cover".
     let row: Option<(Option<String>,)> =
-        sqlx::query_as("SELECT cover_hash FROM tracks WHERE id = ?")
+        match sqlx::query_as("SELECT cover_hash FROM tracks WHERE id = ?")
             .bind(track_id)
             .fetch_optional(&app.pool)
             .await
-            .ok()
-            .flatten();
+        {
+            Ok(row) => row,
+            Err(e) => {
+                tracing::error!(error = %e, track_id, "cover lookup failed");
+                return (StatusCode::INTERNAL_SERVER_ERROR, "database error").into_response();
+            }
+        };
 
     // 1) cover_hash file in covers dir
     if let Some((Some(hash),)) = row.filter(|(h,)| h.is_some()) {
@@ -286,7 +293,8 @@ async fn get_cover(State(app): State<AppState>, Path(track_id): Path<i64>) -> Re
     }
 
     // 3) static placeholder
-    let placeholder = FsPath::new(env!("CARGO_MANIFEST_DIR")).join("static/placeholder-cover.svg");
+    // Phase 5: runtime install root (was `env!("CARGO_MANIFEST_DIR")`).
+    let placeholder = crate::config::base_dir().join("static/placeholder-cover.svg");
     file_response(&placeholder, "image/svg+xml", "public, max-age=3600").await
 }
 

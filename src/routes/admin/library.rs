@@ -13,7 +13,7 @@ use crate::auth::extractors::AdminUser;
 use crate::error::{AppError, AppResult};
 use crate::scanner::{extract_metadata, process_file, save_cover};
 use crate::services::lyrics::fetch_from_lrclib;
-use crate::state::AppState;
+use crate::state::{AppState, LyricsScanStatus};
 
 pub fn router() -> Router<AppState> {
     // The upload handlers enforce their own dynamic limits (per-request total
@@ -43,6 +43,7 @@ pub fn router() -> Router<AppState> {
             post(fetch_lyrics),
         )
         .route("/api/admin/lyrics/scan-all", post(scan_all_lyrics))
+        .route("/api/admin/lyrics/scan-status", get(lyrics_scan_status))
         .route("/api/admin/albums", get(list_albums))
         .route("/api/admin/artists", get(list_artists))
         .route("/api/admin/albums/{album_name}", get(album_tracks))
@@ -645,6 +646,12 @@ struct ScanAllQuery {
     force: bool,
 }
 
+/// Phase 5: kick off the lyrics scan in the background.
+///
+/// The old handler looped over every track inline — the LRCLIB throttle
+/// alone costs 300 ms per track, so a realistic library held the request
+/// open until a proxy or the browser timed it out. Returns immediately with
+/// the job's progress shape; poll [`lyrics_scan_status`] for the result.
 async fn scan_all_lyrics(
     State(app): State<AppState>,
     AdminUser(_user): AdminUser,
@@ -665,30 +672,94 @@ async fn scan_all_lyrics(
         }
         .map_err(|e| AppError::Internal(e.into()))?;
 
-    let mut scanned = 0;
-    let mut found = 0;
-    let mut errors = 0;
-    for (id, artist, title, album, file_path, duration) in rows {
-        scanned += 1;
-        let lyrics = fetch_from_lrclib(
-            artist.as_deref().unwrap_or(""),
-            title.as_deref().unwrap_or(""),
-            album.as_deref().unwrap_or(""),
-            duration,
-        )
-        .await
-        .or_else(|| crate::services::lyrics::extract_embedded_lyrics(&file_path));
-        if let Some(l) = lyrics {
-            // Python counts `_save_lyrics_to_track` exceptions as errors.
-            match save_lyrics_to_track(&app, id, &l, &file_path).await {
-                Ok(()) => found += 1,
-                Err(_) => errors += 1,
-            }
+    let total = rows.len() as i64;
+
+    {
+        let mut st = app.lyrics_scan.lock().await;
+        if st.running {
+            // A scan is already in flight — don't start a second one (both
+            // would contend for the same LRCLIB throttle budget).
+            return Ok(Json(json!({
+                "status": "running",
+                "already_running": true,
+                "total": st.total,
+                "scanned": st.scanned,
+                "found": st.found,
+                "errors": st.errors,
+            })));
         }
+        *st = LyricsScanStatus {
+            running: total > 0,
+            done: total == 0,
+            total,
+            ..Default::default()
+        };
     }
-    Ok(Json(
-        json!({ "scanned": scanned, "found": found, "errors": errors }),
-    ))
+
+    if total == 0 {
+        // Nothing to fetch — report the final numbers straight away so the
+        // UI and tests don't have to poll an already-finished job.
+        return Ok(Json(
+            json!({ "status": "done", "total": 0, "scanned": 0, "found": 0, "errors": 0 }),
+        ));
+    }
+
+    let app = app.clone();
+    tokio::spawn(async move {
+        let mut scanned = 0i64;
+        let mut found = 0i64;
+        let mut errors = 0i64;
+        for (id, artist, title, album, file_path, duration) in rows {
+            scanned += 1;
+            let lyrics = fetch_from_lrclib(
+                artist.as_deref().unwrap_or(""),
+                title.as_deref().unwrap_or(""),
+                album.as_deref().unwrap_or(""),
+                duration,
+            )
+            .await
+            .or_else(|| crate::services::lyrics::extract_embedded_lyrics(&file_path));
+            if let Some(l) = lyrics {
+                // Python counts `_save_lyrics_to_track` exceptions as errors.
+                match save_lyrics_to_track(&app, id, &l, &file_path).await {
+                    Ok(()) => found += 1,
+                    Err(_) => errors += 1,
+                }
+            }
+            let mut st = app.lyrics_scan.lock().await;
+            st.scanned = scanned;
+            st.found = found;
+            st.errors = errors;
+        }
+        let mut st = app.lyrics_scan.lock().await;
+        st.running = false;
+        st.done = true;
+    });
+
+    Ok(Json(json!({
+        "status": "running",
+        "total": total,
+        "scanned": 0,
+        "found": 0,
+        "errors": 0,
+    })))
+}
+
+/// Phase 5: progress endpoint polled by the admin UI while a scan runs.
+async fn lyrics_scan_status(
+    State(app): State<AppState>,
+    AdminUser(_user): AdminUser,
+) -> Json<Value> {
+    let st = app.lyrics_scan.lock().await;
+    Json(json!({
+        "status": if st.running { "running" } else if st.done { "done" } else { "idle" },
+        "running": st.running,
+        "done": st.done,
+        "total": st.total,
+        "scanned": st.scanned,
+        "found": st.found,
+        "errors": st.errors,
+    }))
 }
 
 // ── Listings ──────────────────────────────────────────────────────────────────
@@ -705,8 +776,8 @@ async fn list_albums(
            SUM(duration) as total_duration,
            MAX(has_cover) as has_cover
            FROM tracks
-           GROUP BY album, artist
-           ORDER BY artist, album"#,
+           GROUP BY album, COALESCE(NULLIF(album_artist,''), artist)
+           ORDER BY COALESCE(NULLIF(album_artist,''), artist), album"#,
     )
     .fetch_all(&app.pool)
     .await
@@ -737,8 +808,8 @@ async fn list_artists(
            COUNT(DISTINCT album) as album_count,
            SUM(duration) as total_duration
            FROM tracks
-           GROUP BY artist
-           ORDER BY artist"#,
+           GROUP BY COALESCE(NULLIF(album_artist,''), artist)
+           ORDER BY COALESCE(NULLIF(album_artist,''), artist)"#,
     )
     .fetch_all(&app.pool)
     .await

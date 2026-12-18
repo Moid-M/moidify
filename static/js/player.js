@@ -24,7 +24,7 @@ function playFromQueue(queue, index) {
   document.getElementById('queue-current-time').textContent = '0:00';
   document.documentElement.style.setProperty('--seek-pct', '0%');
   audio.play().catch(function() {});
-  fetch('/api/play/' + track.id, {method:'POST'});
+  fetch('/api/play/' + track.id, {method:'POST', headers: state.token ? {'token': state.token} : {}});
 
   updatePlayerUI(track);
   saveSession();
@@ -54,7 +54,7 @@ function loadAndPlay(track, queue, index, startTime) {
     audio.play().catch(function() {});
   });
   audio.src = '/api/stream/' + track.id + '?quality=' + (state.streamQuality || 'high');
-  fetch('/api/play/' + track.id, {method:'POST'});
+  fetch('/api/play/' + track.id, {method:'POST', headers: state.token ? {'token': state.token} : {}});
   lastfmNowPlaying(track);
 }
 

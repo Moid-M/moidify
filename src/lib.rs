@@ -51,7 +51,9 @@ fn configured_cors() -> CorsLayer {
 
 /// Build the full application router (same stack the binary serves).
 pub fn build_router(state: state::AppState) -> Router {
-    let static_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("static");
+    // Phase 5: runtime install root — `env!("CARGO_MANIFEST_DIR")` baked the
+    // build directory into the binary, so a released build could not be moved.
+    let static_dir = crate::config::base_dir().join("static");
     Router::new()
         .merge(routes::api_router())
         .merge(routes::pages::router())
