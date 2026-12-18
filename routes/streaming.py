@@ -1,0 +1,270 @@
+import asyncio
+import tempfile
+import zipfile
+from pathlib import Path
+from typing import Optional
+
+from fastapi import APIRouter, HTTPException, Header, Query
+from fastapi.responses import FileResponse, StreamingResponse
+from starlette.background import BackgroundTask
+
+from config import MUSIC_DIR, COVERS_DIR, STATIC_DIR
+from database import get_connection
+from routes.deps import TRANSCODE_MAP, FFMPEG_PATH, _get_user_from_token
+
+router = APIRouter(tags=["streaming"])
+
+MUSIC_DIR_RESOLVED = Path(MUSIC_DIR).resolve(strict=False)
+
+_transcode_semaphore = asyncio.Semaphore(10)
+
+# Spill zip archives to disk past this size to avoid buffering large
+# albums/playlists entirely in RAM.
+_ZIP_SPOOL_MAX = 8 * 1024 * 1024  # 8 MB
+
+
+def _zip_filename(name: str) -> str:
+    safe = "".join(c if c.isalnum() or c in " _-" else "_" for c in name).strip()
+    return (safe or "download") + ".zip"
+
+
+def _stream_zip(rows, filename: str, arcname_for) -> StreamingResponse:
+    """Build a zip of the given DB rows on a spooled temp file and stream it.
+
+    `arcname_for(row, path)` returns the archive entry name for a track.
+    The temp file is closed after the response finishes.
+    """
+    tmp = tempfile.SpooledTemporaryFile(max_size=_ZIP_SPOOL_MAX)
+    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zf:
+        for row in rows:
+            path = Path(row["file_path"])
+            if path.exists():
+                zf.write(str(path), arcname_for(row, path))
+    tmp.seek(0)
+    return StreamingResponse(
+        tmp,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        background=BackgroundTask(tmp.close),
+    )
+
+
+def _track_arcname(row, path: Path) -> str:
+    if row["disc_number"] and row["disc_number"] > 1:
+        prefix = f"{row['disc_number'] or 1}-{row['track_number'] or 0:02d}"
+    else:
+        prefix = f"{row['track_number'] or 0:02d}"
+    track_name = f"{prefix} - {row['title'] or path.stem}{path.suffix}"
+    return "".join(c if c.isalnum() or c in " ._-" else "_" for c in track_name)
+
+
+def _within_music_dir(path: Path) -> bool:
+    try:
+        path.resolve().relative_to(MUSIC_DIR_RESOLVED)
+        return True
+    except ValueError:
+        return False
+
+
+async def _transcode_stream(file_path: str, quality: str):
+    if not FFMPEG_PATH or quality == "original" or quality not in TRANSCODE_MAP:
+        return None
+    cfg = TRANSCODE_MAP[quality]
+    fmt = "ogg" if cfg["codec"] == "libopus" else "mp3"
+    args = [
+        FFMPEG_PATH, "-i", file_path,
+        "-f", fmt,
+        "-acodec", cfg["codec"],
+        "-ab", cfg["bitrate"],
+        "-vn", "-nostdin", "-loglevel", "error", "-",
+    ]
+    process = await asyncio.create_subprocess_exec(
+        *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL
+    )
+    return process
+
+
+async def _fallback_stream(path: Path):
+    loop = asyncio.get_event_loop()
+    with open(str(path), "rb") as f:
+        while True:
+            chunk = await loop.run_in_executor(None, f.read, 65536)
+            if not chunk:
+                break
+            yield chunk
+
+
+def _media_type_for(path: Path, quality: str) -> str:
+    if quality != "original" and quality in TRANSCODE_MAP and TRANSCODE_MAP[quality]["codec"] == "libopus":
+        return "audio/ogg"
+    ext = path.suffix.lower()
+    return {
+        ".mp3": "audio/mpeg",
+        ".flac": "audio/flac",
+        ".ogg": "audio/ogg",
+        ".opus": "audio/ogg",
+        ".m4a": "audio/mp4",
+        ".wav": "audio/wav",
+        ".wma": "audio/x-ms-wma",
+        ".aac": "audio/aac",
+    }.get(ext, "application/octet-stream")
+
+
+@router.get("/api/stream/{track_id}")
+async def stream_track(track_id: int, quality: Optional[str] = Query("high")):
+    conn = get_connection()
+    row = conn.execute("SELECT file_path FROM tracks WHERE id = ?", (track_id,)).fetchone()
+    conn.close()
+    if row is None:
+        raise HTTPException(404, "Track not found")
+
+    path = Path(row["file_path"]).resolve()
+    if not path.exists():
+        raise HTTPException(404, "File not found on disk")
+
+    if not _within_music_dir(path):
+        raise HTTPException(403, "Forbidden")
+
+    if quality != "original" and quality in TRANSCODE_MAP and FFMPEG_PATH:
+        async def stream_with_cleanup():
+            async with _transcode_semaphore:
+                proc = await _transcode_stream(str(path), quality)
+                if proc:
+                    first = await proc.stdout.read(65536)
+                    if first:
+                        yield first
+                        while True:
+                            chunk = await proc.stdout.read(65536)
+                            if not chunk:
+                                break
+                            yield chunk
+                    else:
+                        async for chunk in _fallback_stream(path):
+                            yield chunk
+                    if proc.returncode is None:
+                        proc.kill()
+                        await proc.wait()
+                else:
+                    async for chunk in _fallback_stream(path):
+                        yield chunk
+
+        return StreamingResponse(
+            stream_with_cleanup(),
+            media_type=_media_type_for(path, quality),
+            headers={
+                "Content-Disposition": "inline",
+                "Cache-Control": "no-cache",
+                "X-Transcoded": quality,
+            },
+        )
+
+    return FileResponse(str(path), media_type=_media_type_for(path, "original"))
+
+
+@router.get("/api/cover/{track_id}")
+def get_cover(track_id: int):
+    from database import get_connection
+    conn = get_connection()
+    row = conn.execute("SELECT cover_hash FROM tracks WHERE id = ?", (track_id,)).fetchone()
+    conn.close()
+    if row and row["cover_hash"]:
+        for ext in (".jpg", ".png", ".webp"):
+            p = COVERS_DIR / f"{row['cover_hash']}{ext}"
+            if p.exists():
+                mt = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}.get(ext[1:], "image/jpeg")
+                return FileResponse(str(p), media_type=mt, headers={"Cache-Control": "public, max-age=86400"})
+    for ext in (".jpg", ".png", ".webp"):
+        p = COVERS_DIR / f"{track_id}{ext}"
+        if p.exists():
+            mt = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}.get(ext[1:], "image/jpeg")
+            return FileResponse(str(p), media_type=mt, headers={"Cache-Control": "public, max-age=86400"})
+    return FileResponse(
+        str(STATIC_DIR / "placeholder-cover.svg"),
+        media_type="image/svg+xml",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
+
+
+@router.get("/api/download/album")
+def download_album(album: str = Query(...), artist: Optional[str] = Query(None), token: Optional[str] = Header(None)):
+    if not _get_user_from_token(token):
+        raise HTTPException(401, "Authentication required")
+
+    conn = get_connection()
+    try:
+        if artist:
+            rows = conn.execute(
+                "SELECT * FROM tracks WHERE album = ? AND artist = ? ORDER BY track_number",
+                (album, artist),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM tracks WHERE album = ? ORDER BY track_number", (album,)
+            ).fetchall()
+    finally:
+        conn.close()
+
+    if not rows:
+        raise HTTPException(404, "No tracks found for this album")
+
+    suffix = f"_{artist}" if artist else ""
+    zip_name = _zip_filename(album + suffix)
+    return _stream_zip(rows, zip_name, _track_arcname)
+
+
+@router.get("/api/download/tracks-zip")
+def download_tracks_zip(ids: str = Query(...), token: Optional[str] = Header(None)):
+    if not _get_user_from_token(token):
+        raise HTTPException(401, "Authentication required")
+
+    track_ids = [int(x) for x in ids.split(",") if x.strip().isdigit()]
+    if not track_ids:
+        raise HTTPException(400, "No valid track IDs")
+    placeholders = ",".join("?" * len(track_ids))
+    conn = get_connection()
+    rows = conn.execute(f"SELECT * FROM tracks WHERE id IN ({placeholders})", track_ids).fetchall()
+    conn.close()
+    if not rows:
+        raise HTTPException(404, "No tracks found")
+    return _stream_zip(rows, "tracks.zip", _track_arcname)
+
+
+@router.get("/api/download/track-zip/{track_id}")
+def download_track_zip(track_id: int, token: Optional[str] = Header(None)):
+    if not _get_user_from_token(token):
+        raise HTTPException(401, "Authentication required")
+
+    conn = get_connection()
+    row = conn.execute("SELECT * FROM tracks WHERE id = ?", (track_id,)).fetchone()
+    conn.close()
+    if not row:
+        raise HTTPException(404, "Track not found")
+    path = Path(row["file_path"])
+    if not path.exists():
+        raise HTTPException(404, "File not found on disk")
+
+    def _single_arcname(r, p):
+        arcname = f"{r['title'] or p.stem}{p.suffix}"
+        return "".join(c if c.isalnum() or c in " ._-" else "_" for c in arcname)
+
+    zip_name = _zip_filename(row["title"] or "track")
+    return _stream_zip([row], zip_name, _single_arcname)
+
+
+@router.get("/api/download/playlist/{playlist_id}")
+def download_playlist(playlist_id: int, token: Optional[str] = Header(None)):
+    if not _get_user_from_token(token):
+        raise HTTPException(401, "Authentication required")
+
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT t.* FROM tracks t JOIN playlist_tracks pt ON t.id = pt.track_id WHERE pt.playlist_id = ? ORDER BY pt.position",
+        (playlist_id,),
+    ).fetchall()
+    pl_name = conn.execute("SELECT name FROM playlists WHERE id = ?", (playlist_id,)).fetchone()
+    conn.close()
+    if not rows:
+        raise HTTPException(404, "No tracks in playlist")
+
+    name = pl_name["name"] if pl_name else "playlist"
+    return _stream_zip(rows, _zip_filename(name), _track_arcname)

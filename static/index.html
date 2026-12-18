@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Moidify</title>
+  <link rel="stylesheet" href="/static/style.css?v=1.8">
+  <link rel="icon" type="image/png" href="/static/logo.png">
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar">
+      <div class="drag-handle" id="sidebar-drag"></div>
+      <div class="logo"><img class="logo-img" src="/static/logo.png" alt="Moidify logo"></div>
+
+      <div class="search-box">
+        <input type="text" id="search" data-i18n="search.placeholder" placeholder="Search tracks, artists, albums..." autocomplete="off">
+      </div>
+
+      <div id="pinned-section" class="pinned-section" style="display:none"></div>
+
+      <nav class="nav-section">
+        <a class="nav-item active" data-view="home"><span class="nav-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span> Home</a>
+        <a class="nav-item" data-view="tracks"><span class="nav-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span> All Tracks</a>
+        <a class="nav-item" data-view="albums"><span class="nav-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg></span> Albums</a>
+        <a class="nav-item" data-view="artists"><span class="nav-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span> Artists</a>
+        <a class="nav-item" data-view="genres"><span class="nav-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg></span> Genres</a>
+        <a class="nav-item" data-view="favorites" id="fav-nav" style="display:none"><span class="nav-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></span> Liked Songs</a>
+      </nav>
+
+      <div class="nav-section playlists-section">
+        <div class="section-header">
+          <span data-i18n="nav.playlists">Your Playlists</span>
+          <div style="display:flex;gap:4px;align-items:center;">
+            <button id="new-playlist-folder-btn" title="New Folder" aria-label="New Folder" style="background:none;border:none;color:var(--text-secondary);font-size:14px;cursor:pointer;padding:0 4px;line-height:1;">⊞</button>
+            <button id="new-playlist-btn" title="New Playlist" aria-label="New Playlist" data-i18n-title="playlist.new">+</button>
+            <button id="import-playlist-btn" title="Import playlist" aria-label="Import playlist">↑</button>
+          </div>
+        </div>
+        <div id="playlist-list"></div>
+      </div>
+      <div id="scan-indicator" style="display:none;padding:6px 16px;font-size:11px;color:var(--accent);border-top:1px solid var(--bg-hover);margin-top:auto;">
+        <div style="display:flex;align-items:center;gap:6px;">
+          <div class="scan-spinner" style="width:8px;height:8px;border-radius:50%;border:2px solid var(--accent);border-top-color:transparent;animation:spin .8s linear infinite;"></div>
+          <span id="scan-indicator-text">Scanning library...</span>
+        </div>
+      </div>
+    </aside>
+
+    <div id="main-area">
+      <header id="top-bar">
+        <div class="top-bar-left">
+          <button id="sidebar-toggle" class="icon-btn" title="Menu" aria-label="Menu">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+        </div>
+        <div class="top-bar-right" id="top-auth">
+          <div id="auth-logged-out">
+            <button id="login-btn" class="top-auth-btn" data-i18n="auth.login">Log In</button>
+            <button id="register-btn" class="top-auth-btn" data-i18n="auth.register">Register</button>
+          </div>
+          <div id="auth-logged-in" style="display:none">
+            <span id="user-display" class="top-username"></span>
+            <button id="logout-btn" class="top-auth-btn" data-i18n="auth.logout">Log Out</button>
+          </div>
+        </div>
+      </header>
+
+      <main id="content"></main>
+    </div>
+
+    <aside id="queue-panel" class="queue-panel" style="display:none">
+      <div class="drag-handle" id="queue-drag"></div>
+      <div class="queue-header">
+        <span data-i18n="player.queue">Queue</span>
+        <button id="close-queue-btn" class="icon-btn" title="Close" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="queue-now-playing">
+        <div id="queue-cover-wrap" class="queue-cover-wrap"><img id="queue-cover" src="/static/logo.png" alt="Cover art"></div>
+        <div class="queue-now-info">
+          <span id="queue-title" class="queue-now-title"></span>
+          <span id="queue-artist" class="queue-now-artist"></span>
+        </div>
+        <div class="queue-mini-progress">
+          <input type="range" id="queue-seek" min="0" max="100" value="0">
+          <div class="queue-mini-times">
+            <span id="queue-current-time">0:00</span>
+            <span id="queue-total-time">0:00</span>
+          </div>
+        </div>
+      </div>
+      <div class="queue-divider">
+        <span data-i18n="tracks.addQueue">Next up</span>
+        <span id="queue-count"></span>
+        <button id="queue-jump-btn" class="queue-jump-btn" title="Jump to current track" aria-label="Jump to current track" style="display:none">↓</button>
+      </div>
+      <div id="queue-list"></div>
+      <div id="sleep-timer-section" class="queue-section" style="display:none">
+        <div class="queue-divider">
+          <span>Sleep Timer</span>
+          <span id="sleep-timer-display"></span>
+        </div>
+        <div class="queue-mini-progress">
+          <input type="range" id="sleep-timer-progress" min="0" max="100" value="0">
+          <div class="queue-mini-times">
+            <span id="sleep-timer-label"></span>
+            <button id="sleep-timer-cancel" class="sleep-cancel-btn">Cancel</button>
+          </div>
+        </div>
+      </div>
+      <button id="clear-queue-btn" class="queue-clear-btn">Clear queue</button>
+    </aside>
+
+    <footer id="player-bar">
+      <div class="player-seek-bar">
+        <span id="current-time">0:00</span>
+        <div class="seek-wrap" id="seek-wrap">
+          <div class="seek-wave" id="seek-wave"></div>
+          <div class="seek-dot" id="seek-dot"></div>
+          <input type="range" id="seek" min="0" max="100" value="0">
+          <div id="seek-preview" class="seek-preview" style="display:none"></div>
+        </div>
+        <span id="total-time">0:00</span>
+      </div>
+      <div class="player-body">
+          <div class="player-left">
+            <div class="player-cover-wrap">
+              <img id="player-cover" src="/static/logo.png" alt="Current track cover">
+              <button id="player-cover-expand" class="cover-expand-btn" title="Full-screen art" aria-label="Full-screen art"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button>
+            </div>
+            <div class="player-eq eq-anim" style="display:none"><span></span><span></span><span></span><span></span><span></span></div>
+            <div class="player-track-meta">
+              <span id="player-title"></span>
+              <span id="player-artist"></span>
+            </div>
+          </div>
+        <div class="player-center">
+          <div class="player-controls">
+            <button id="shuffle-btn" class="ctrl-btn" title="Shuffle" aria-label="Shuffle" data-i18n-title="player.shuffle">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm0 16l2.04-2.04L4 5.41 5.41 4 17.96 16.54 20 14.5V20h-5.5z"/></svg>
+            </button>
+            <button id="prev-btn" class="ctrl-btn" title="Previous" aria-label="Previous" data-i18n-title="player.previous">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><polygon points="19,20 9,12 19,4"/><polygon points="5,4 5,20 7,20 7,4"/></svg>
+            </button>
+            <button id="rewind-btn" class="ctrl-btn" title="-10 seconds" aria-label="-10 seconds" data-i18n-title="player.rewind">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><polygon points="12,20 2,12 12,4"/><text x="12" y="10" text-anchor="middle" font-size="6" fill="currentColor" font-weight="bold">10</text></svg>
+            </button>
+            <button id="play-btn" class="play-btn" title="Play" aria-label="Play" data-i18n-title="player.play">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><polygon points="8,5 19,12 8,19"/></svg>
+            </button>
+            <button id="forward-btn" class="ctrl-btn" title="+10 seconds" aria-label="+10 seconds" data-i18n-title="player.forward">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><polygon points="12,4 22,12 12,20"/><text x="12" y="10" text-anchor="middle" font-size="6" fill="currentColor" font-weight="bold">10</text></svg>
+            </button>
+            <button id="next-btn" class="ctrl-btn" title="Next" aria-label="Next" data-i18n-title="player.next">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><polygon points="5,20 15,12 5,4"/><polygon points="17,4 17,20 19,20 19,4"/></svg>
+            </button>
+            <button id="repeat-btn" class="ctrl-btn" title="Repeat: Off" aria-label="Repeat: Off" data-i18n-title="player.repeat_off">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
+            </button>
+            <button id="speed-btn" class="ctrl-btn" title="Playback Speed" aria-label="Playback Speed">1x</button>
+          </div>
+        </div>
+        <div class="player-right">
+          <div class="volume-wrap">
+            <button id="volume-btn" class="ctrl-btn" title="Mute" aria-label="Mute" data-i18n-title="player.mute">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><polygon points="11,5 6,9 2,9 2,15 6,15 11,19"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            </button>
+            <input type="range" id="volume" min="0" max="1" step="0.05" value="1">
+            <span id="vol-label" class="vol-label">100%</span>
+          </div>
+          <button id="eq-btn" class="ctrl-btn" title="Equalizer" aria-label="Equalizer" data-i18n-title="player.eq">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+          </button>
+          <button id="lyrics-btn" class="ctrl-btn" title="Lyrics" aria-label="Lyrics" data-i18n-title="player.lyrics">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          </button>
+          <button id="nowplaying-btn" class="ctrl-btn" title="Cinema View" aria-label="Cinema View">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><polyline points="8 21 16 21 12 17"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          </button>
+        <button id="queue-toggle-btn" class="ctrl-btn" title="Queue" aria-label="Queue" data-i18n-title="player.queue">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1.5"/><circle cx="4" cy="12" r="1.5"/><circle cx="4" cy="18" r="1.5"/></svg>
+            <span id="queue-badge" class="badge" style="display:none">0</span>
+          </button>
+          <button id="mini-player-btn" class="ctrl-btn" title="Mini Player" aria-label="Mini Player">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          </button>
+        </div>
+      </div>
+    </footer>
+
+    <div id="selection-bar">
+      <span class="sel-count" data-i18n="tracks.selected">0 selected</span>
+      <div class="sel-actions">
+        <button class="btn-primary sel-play-btn" data-sel="play" data-i18n="tracks.playAll">Play All</button>
+        <button class="btn-primary sel-queue-btn" data-sel="queue" data-i18n="tracks.addQueue">Add to Queue</button>
+        <button class="btn-secondary" data-sel="playlist" data-i18n="tracks.addPlaylist">Add to Playlist</button>
+        <button class="btn-secondary" data-sel="download" data-i18n="tracks.download">Download</button>
+        <button class="sel-clear-btn" data-sel="clear" data-i18n="tracks.clear">Clear</button>
+      </div>
+    </div>
+  </div> <!-- /app -->
+
+  <div id="modal-overlay" style="display:none">
+    <div id="modal">
+      <div id="modal-content"></div>
+    </div>
+  </div>
+
+  <div id="context-menu" class="context-menu" style="display:none"></div>
+
+  <div id="toast-container"></div>
+
+  <div id="mini-player" style="display:none">
+    <div id="mini-player-body">
+      <img id="mini-cover" src="/static/logo.png" alt="Mini player cover">
+      <div id="mini-meta">
+        <span id="mini-title"></span>
+        <span id="mini-artist"></span>
+      </div>
+      <div id="mini-controls">
+        <button id="mini-play" class="ctrl-btn" title="Play" aria-label="Play"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><polygon points="8,5 19,12 8,19"/></svg></button>
+        <button id="mini-next" class="ctrl-btn" title="Next" aria-label="Next"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><polygon points="5,20 15,12 5,4"/><polygon points="17,4 17,20 19,20 19,4"/></svg></button>
+      </div>
+      <button id="mini-close" class="ctrl-btn" title="Close" aria-label="Close">&times;</button>
+    </div>
+  </div>
+
+  <div id="fs-art" style="display:none"><img id="fs-art-img"><button id="fs-art-close" title="Close" aria-label="">&times;</button></div>
+
+  <div id="nowplaying-overlay" style="display:none">
+    <div id="np-backdrop"></div>
+    <div id="nowplaying-panel">
+      <div class="np-header">
+        <button id="close-np-btn" class="icon-btn" title="Close" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      </div>
+      <div id="np-body">
+        <div id="np-cover-wrap">
+          <img id="np-cover" alt="" src="">
+          <div class="np-track-meta">
+            <span id="np-title"></span>
+            <span id="np-artist"></span>
+          </div>
+        </div>
+        <div id="np-lyrics-content" class="lyrics-content"></div>
+      </div>
+      <div class="np-footer">
+        <div id="np-progress-wrap">
+          <input type="range" id="np-seek" min="0" max="100" value="0" class="seek-bar">
+          <div class="np-times">
+            <span id="np-current-time">0:00</span>
+            <span id="np-total-time">0:00</span>
+          </div>
+        </div>
+        <div id="np-controls">
+          <button id="np-prev" class="ctrl-btn" title="Previous" aria-label=""><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><polygon points="19,20 9,12 19,4"/><polygon points="5,4 5,20 7,20 7,4"/></svg></button>
+          <button id="np-play" class="ctrl-btn np-play-btn" title="Play" aria-label=""><svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor"><polygon points="8,5 19,12 8,19"/></svg></button>
+          <button id="np-next" class="ctrl-btn" title="Next" aria-label=""><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><polygon points="5,20 15,12 5,4"/><polygon points="17,4 17,20 19,20 19,4"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="eq-overlay" style="display:none">
+    <div id="eq-panel">
+      <div class="eq-panel-header">
+        <span style="font-size:18px;font-weight:700;">Equalizer</span>
+        <button id="close-eq-btn" class="icon-btn" title="Close" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div id="eq-preset-strip" class="eq-presets" style="margin-bottom:12px;"></div>
+      <div id="eq-band-grid" class="eq-grid" style="margin-bottom:16px;"></div>
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
+        <span style="font-size:12px;color:var(--text-muted);min-width:55px;">Crossfade</span>
+        <input type="range" id="eq-crossfade" min="0" max="12" step="1" value="0" style="flex:1;height:4px;-webkit-appearance:none;appearance:none;background:var(--bg-hover);border-radius:2px;outline:none;">
+        <span id="eq-crossfade-label" style="font-size:12px;color:var(--text-muted);min-width:20px;">0s</span>
+      </div>
+      <canvas id="eq-visualizer" width="540" height="120" style="width:100%;height:120px;border-radius:8px;background:var(--bg);"></canvas>
+    </div>
+  </div>
+
+  <div id="lyrics-overlay" style="display:none">
+    <div id="lyrics-panel">
+      <div class="lyrics-header">
+        <div class="lyrics-meta">
+          <span id="lyrics-title"></span>
+          <span id="lyrics-artist"></span>
+          <span id="lyrics-source" class="lyrics-source"></span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button id="lyrics-edit-btn" class="icon-btn" title="Edit lyrics" aria-label="Edit lyrics">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+          </button>
+          <button id="lyrics-save-btn" class="icon-btn" title="Save lyrics" aria-label="Save lyrics" style="display:none">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          </button>
+          <button id="viz-toggle-btn" class="icon-btn" title="Show visualizer" aria-label="Show visualizer">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="10" width="3" height="8" rx="1"/><rect x="9" y="4" width="3" height="16" rx="1"/><rect x="15" y="7" width="3" height="10" rx="1"/><rect x="21" y="9" width="3" height="6" rx="1"/></svg>
+          </button>
+          <button id="close-lyrics-btn" class="icon-btn" title="Close" aria-label="Close">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="lyrics-body" style="display:flex;gap:16px;">
+        <div id="lyrics-content" style="flex:1;min-width:0;">
+          <div class="lyrics-placeholder">
+            <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.3"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            <p>Loading lyrics...</p>
+          </div>
+        </div>
+        <canvas id="lyrics-visualizer" width="200" height="400"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div id="shortcut-overlay" style="display:none">
+    <div id="shortcut-panel">
+      <div class="shortcut-header">Keyboard Shortcuts <button id="close-shortcut-btn" class="icon-btn" title="Close" aria-label="">&times;</button></div>
+      <div class="shortcut-grid">
+        <div><kbd>Space</kbd> <span>Play / Pause</span></div>
+        <div><kbd>N</kbd> <span>Next track</span></div>
+        <div><kbd>P</kbd> <span>Previous track</span></div>
+        <div><kbd>&larr;</kbd> <span>Seek back 10s</span></div>
+        <div><kbd>&rarr;</kbd> <span>Seek forward 10s</span></div>
+        <div><kbd>&uarr;</kbd> <span>Volume up</span></div>
+        <div><kbd>&darr;</kbd> <span>Volume down</span></div>
+        <div><kbd>L</kbd> <span>Like / Unlike</span></div>
+        <div><kbd>R</kbd> <span>Cycle repeat</span></div>
+        <div><kbd>S</kbd> <span>Search</span></div>
+        <div><kbd>Q</kbd> <span>Toggle queue</span></div>
+        <div><kbd>?</kbd> <span>This help</span></div>
+        <div><kbd>Esc</kbd> <span>Close modal / overlay</span></div>
+      </div>
+    </div>
+  </div>
+
+  <audio id="audio"></audio>
+
+  <script>
+  fetch('/api/setup/status').then(function(r) { return r.json(); }).then(function(d) {
+    if (d.setup_needed) { window.location.href = '/setup'; }
+  }).catch(function(){});
+  </script>
+  <script defer src="/static/js/i18n.js"></script>
+  <script defer src="/static/js/state.js"></script>
+  <script defer src="/static/js/icons.js"></script>
+  <script defer src="/static/js/api.js"></script>
+  <script defer src="/static/js/player.js"></script>
+  <script defer src="/static/js/queue.js"></script>
+  <script defer src="/static/js/lyrics.js"></script>
+  <script defer src="/static/js/animations.js"></script>
+  <script defer src="/static/js/ui/toast.js"></script>
+  <script defer src="/static/js/ui/modal.js"></script>
+  <script defer src="/static/js/ui/sleep-timer.js"></script>
+  <script defer src="/static/js/ui/settings.js"></script>
+  <script defer src="/static/js/ui/context-menu.js"></script>
+  <script defer src="/static/js/ui/eq-panel.js"></script>
+  <script defer src="/static/js/ui/search.js"></script>
+  <script defer src="/static/js/views/home.js"></script>
+  <script defer src="/static/js/views/albums.js"></script>
+  <script defer src="/static/js/views/artists.js"></script>
+  <script defer src="/static/js/views/tracks.js"></script>
+  <script defer src="/static/js/views/playlists.js"></script>
+  <script defer src="/static/js/views/genres.js"></script>
+  <script defer src="/static/js/views/search.js"></script>
+  <script defer src="/static/js/views/navigate.js"></script>
+  <script defer src="/static/js/app.js"></script>
+</body>
+</html>

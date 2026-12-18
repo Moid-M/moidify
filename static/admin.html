@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<link rel="icon" type="image/png" href="/static/logo.png">
+<title>Moidify Admin</title>
+<link rel="stylesheet" href="/static/admin.css">
+<script>
+var accent = localStorage.getItem('moidify_accent') || '#a0a0a0';
+document.documentElement.style.setProperty('--accent', accent);
+var isLight = localStorage.getItem('moidify_light') === 'true';
+if (isLight) { document.documentElement.style.setProperty('--bg', '#f5f5f5'); document.documentElement.style.setProperty('--bg-el', '#ffffff'); document.documentElement.style.setProperty('--bg-hover', '#e8e8e8'); document.documentElement.style.setProperty('--card', '#ffffff'); document.documentElement.style.setProperty('--text', '#1a1a1a'); document.documentElement.style.setProperty('--text2', '#666666'); document.documentElement.style.setProperty('--text3', '#999999'); document.documentElement.style.setProperty('--accent-dim', 'color-mix(in srgb, var(--accent) 90%, white)'); }
+</script>
+</head>
+<body>
+<div id="admin-content" style="display:none" class="admin-layout">
+  <div class="sidebar">
+    <h1>Admin</h1>
+    <a href="/" class="back">&larr; Player</a>
+    <ul class="nav">
+      <li class="active" data-tab="dashboard">Dashboard</li>
+      <li data-tab="statistics">Statistics</li>
+      <li data-tab="songs">Songs</li>
+      <li data-tab="library">Library</li>
+      <li data-tab="download">Download</li>
+      <li data-tab="users">Users</li>
+      <li data-tab="security">Security</li>
+      <li data-tab="maintenance">Maintenance</li>
+    </ul>
+  </div>
+  <div class="content">
+
+    <div class="tab active" id="tab-dashboard">
+      <h2>Overview</h2>
+      <div class="stats" id="stats"></div>
+      <div class="chart-card" style="margin-bottom:32px;">
+        <h3 style="margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+          Resource Monitor
+          <span id="res-live-dot" style="width:8px;height:8px;border-radius:50%;background:var(--accent);display:inline-block;box-shadow:0 0 6px var(--accent);animation:resPulse 1.6s infinite;"></span>
+          <span id="res-updated" style="font-size:11px;color:var(--text3);font-weight:400;"></span>
+        </h3>
+        <div style="font-size:13px;color:var(--text2);">
+          <div style="display:flex;align-items:center;gap:10px;margin:8px 0;">
+            <span style="width:90px;flex:none;color:var(--text2);font-size:12px;">System CPU</span>
+            <div style="flex:1;height:8px;background:var(--bg-hover);border-radius:4px;overflow:hidden;min-width:80px;">
+              <div id="res-sys-cpu-bar" style="height:100%;width:0%;background:var(--accent);border-radius:4px;transition:width .4s ease;"></div>
+            </div>
+            <span id="res-sys-cpu-val" style="width:90px;flex:none;text-align:right;color:var(--text);font-size:12px;font-variant-numeric:tabular-nums;">—</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;margin:8px 0;">
+            <span style="width:90px;flex:none;color:var(--text2);font-size:12px;">System RAM</span>
+            <div style="flex:1;height:8px;background:var(--bg-hover);border-radius:4px;overflow:hidden;min-width:80px;">
+              <div id="res-sys-ram-bar" style="height:100%;width:0%;background:var(--accent);border-radius:4px;transition:width .4s ease;"></div>
+            </div>
+            <span id="res-sys-ram-val" style="width:90px;flex:none;text-align:right;color:var(--text);font-size:12px;font-variant-numeric:tabular-nums;">—</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;margin:8px 0;">
+            <span style="width:90px;flex:none;color:var(--text2);font-size:12px;">Moidify CPU</span>
+            <div style="flex:1;height:8px;background:var(--bg-hover);border-radius:4px;overflow:hidden;min-width:80px;">
+              <div id="res-proc-cpu-bar" style="height:100%;width:0%;background:var(--accent);border-radius:4px;transition:width .4s ease;"></div>
+            </div>
+            <span id="res-proc-cpu-val" style="width:90px;flex:none;text-align:right;color:var(--text);font-size:12px;font-variant-numeric:tabular-nums;">—</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;margin:8px 0;">
+            <span style="width:90px;flex:none;color:var(--text2);font-size:12px;">Moidify RAM</span>
+            <div style="flex:1;height:8px;background:var(--bg-hover);border-radius:4px;overflow:hidden;min-width:80px;">
+              <div id="res-proc-ram-bar" style="height:100%;width:0%;background:var(--accent);border-radius:4px;transition:width .4s ease;"></div>
+            </div>
+            <span id="res-proc-ram-val" style="width:90px;flex:none;text-align:right;color:var(--text);font-size:12px;font-variant-numeric:tabular-nums;">—</span>
+          </div>
+          <div id="res-meta" style="margin-top:10px;font-size:12px;color:var(--text3);font-variant-numeric:tabular-nums;"></div>
+        </div>
+      </div>
+      <div class="chart-grid" id="chart-grid"></div>
+      <div id="scanner-card" class="chart-card" style="margin-bottom:32px;display:none">
+        <h3 style="margin-bottom:6px">Scanner Status</h3>
+        <div id="scanner-status" style="font-size:13px;color:var(--text2)"></div>
+        <div id="scanner-errors" style="display:none;margin-top:8px;">
+          <details style="font-size:12px;color:var(--danger);background:var(--accent-dim);border-radius:var(--radius);padding:8px 12px;">
+            <summary style="cursor:pointer;font-weight:600;" id="scanner-error-summary">Errors</summary>
+            <div id="scanner-error-list" style="margin-top:6px;max-height:200px;overflow-y:auto;font-family:monospace;white-space:pre-wrap;"></div>
+          </details>
+        </div>
+        <div id="scanner-progress" style="margin-top:8px;display:none">
+          <progress id="scan-progress-bar" style="width:100%;height:6px;border-radius:3px;accent-color:var(--accent)" max="100" value="0"></progress>
+          <div id="scan-progress-text" style="font-size:12px;color:var(--text2);margin-top:4px"></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+          <button onclick="rescanMusic(false)" class="admin-btn" style="display:inline-flex;align-items:center;gap:6px;" id="rescan-btn">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/></svg>
+            Rescan
+          </button>
+          <button onclick="openModal('clean-modal')" class="admin-btn admin-btn-danger" style="display:inline-flex;align-items:center;gap:6px;" id="clean-rescan-btn">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+            Clean Rescan
+          </button>
+        </div>
+        <div id="rescan-msg" style="font-size:12px;color:var(--accent);margin-top:4px;display:none"></div>
+      </div>
+
+      <div class="chart-card" style="margin-bottom:32px;">
+        <h3 style="margin-bottom:12px">Scheduled Rescan</h3>
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <span style="font-size:13px;color:var(--text2);">Rescan every</span>
+          <input type="number" id="schedule-hours" value="0" min="0" max="168" style="width:60px;padding:6px 8px;border-radius:var(--radius);border:1px solid var(--text3);background:var(--bg-el);color:var(--text);font-size:14px;outline:none;">
+          <span style="font-size:13px;color:var(--text2);">hours (0 = disabled)</span>
+          <button onclick="setSchedule()" class="admin-btn">Set</button>
+        </div>
+        <div id="schedule-status" style="font-size:12px;color:var(--text2);margin-top:8px;"></div>
+      </div>
+
+      <div class="chart-card" style="margin-bottom:32px;">
+        <h3 style="margin-bottom:12px">Lyrics</h3>
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <button onclick="scanAllLyrics()" class="admin-btn" style="display:inline-flex;align-items:center;gap:6px;">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            Download All Missing
+          </button>
+          <button onclick="scanAllLyrics(true)" class="admin-btn" style="display:inline-flex;align-items:center;gap:6px;">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/></svg>
+            Download All (Force)
+          </button>
+        </div>
+        <div id="lyrics-scan-result" style="font-size:12px;color:var(--text2);margin-top:8px;"></div>
+      </div>
+
+      <div class="chart-card" style="margin-bottom:32px;">
+        <h3 style="margin-bottom:12px">Registration</h3>
+        <div style="display:flex;align-items:center;gap:12px;">
+          <span id="registration-status-label" style="font-size:13px;color:var(--text2);">Open</span>
+          <button class="admin-btn" id="toggle-registration-btn" onclick="toggleRegistration()">Close Registration</button>
+        </div>
+      </div>
+
+      <div class="chart-card" id="failed-logins-card" style="margin-bottom:32px;display:none;">
+        <h3 style="margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+          Failed Login Attempts
+          <span id="failed-logins-badge" style="background:var(--danger);color:#fff;font-size:11px;padding:2px 8px;border-radius:10px;"></span>
+        </h3>
+        <div id="failed-logins-list" style="font-size:13px;color:var(--text2);"></div>
+      </div>
+    </div>
+
+    <div class="tab" id="tab-statistics">
+      <h2>Play Statistics</h2>
+      <div class="stats" id="play-summary-stats" style="margin-bottom:24px"></div>
+      <div class="chart-grid" style="grid-template-columns:1fr 1fr 1fr">
+        <div class="chart-card">
+          <h3>Most Played Tracks</h3>
+          <ol class="top-tracks" id="top-tracks" style="margin-top:0"></ol>
+        </div>
+        <div class="chart-card">
+          <h3>Top Artists</h3>
+          <ol class="top-tracks" id="top-artists" style="margin-top:0"></ol>
+        </div>
+        <div class="chart-card">
+          <h3>Top Albums</h3>
+          <ol class="top-tracks" id="top-albums" style="margin-top:0"></ol>
+        </div>
+      </div>
+      <div class="chart-grid" style="grid-template-columns:1fr 1fr" id="trends-grid">
+        <div class="chart-card">
+          <h3>Plays by Hour of Day</h3>
+          <canvas id="chart-hour"></canvas>
+        </div>
+        <div class="chart-card">
+          <h3>Plays by Day of Week</h3>
+          <canvas id="chart-weekday"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab" id="tab-songs">
+      <h2>Upload Music</h2>
+      <div class="upload-zone" id="drop-zone">
+        <p>Drop files here or click to browse</p>
+        <div class="hint">Supports MP3, FLAC, OGG, M4A, WAV, AAC, WMA</div>
+        <div class="upload-progress" id="upload-progress">
+          <progress id="upload-bar" max="1" value="0"></progress>
+          <div class="upload-msg" id="upload-msg"></div>
+        </div>
+      </div>
+      <input type="file" id="file-input" multiple accept=".mp3,.flac,.ogg,.m4a,.wav,.aac,.wma" style="display:none">
+
+      <h2 style="margin-top:24px">All Tracks</h2>
+      <div class="track-controls">
+        <input type="text" id="track-filter" placeholder="Filter by title, artist, or album...">
+        <span id="track-count" style="font-size:12px;color:var(--text3)"></span>
+      </div>
+      <div style="overflow-x:auto">
+        <table class="track-table">
+          <thead><tr><th style="width:32px"><input type="checkbox" id="select-all-tracks"></th><th>ID</th><th>Title</th><th>Artist</th><th>Album</th><th>Duration</th><th>Lyrics</th><th></th></tr></thead>
+          <tbody id="track-body"></tbody>
+        </table>
+      </div>
+      <div class="pagination" id="pagination"></div>
+      <!-- Selection bar -->
+      <div id="track-selection-bar" style="position:fixed;bottom:0;left:var(--sidebar-w);right:0;background:var(--card);border-top:2px solid var(--accent);padding:10px 20px;z-index:50;display:none;align-items:center;gap:12px;font-size:13px">
+        <span id="track-sel-count" style="color:var(--accent);font-weight:600"></span>
+        <span style="color:var(--text2)">selected</span>
+        <span style="flex:1"></span>
+        <button class="del-btn" id="delete-selected-btn" style="padding:6px 16px;font-size:13px">Delete Selected</button>
+        <button style="background:var(--bg-hover);color:var(--text2);border:none;border-radius:4px;padding:6px 16px;cursor:pointer;font-size:12px" id="clear-track-sel">Clear</button>
+      </div>
+    </div>
+
+    <div class="tab" id="tab-library">
+      <h2>Album &amp; Artist Browser</h2>
+      <div style="display:flex;gap:12px;margin-bottom:16px;">
+        <button id="lib-albums-btn" class="admin-btn" onclick="switchLibView('albums')" style="padding:8px 20px">Albums</button>
+        <button id="lib-artists-btn" class="admin-btn" onclick="switchLibView('artists')" style="padding:8px 20px">Artists</button>
+      </div>
+      <div id="lib-search" style="margin-bottom:12px;">
+        <input type="text" id="lib-filter" placeholder="Filter..." style="padding:8px 12px;border-radius:var(--radius);border:1px solid var(--text3);background:var(--bg-el);color:var(--text);font-size:14px;max-width:300px;outline:none;width:100%">
+      </div>
+      <div id="lib-content" style="font-size:13px;color:var(--text2);"></div>
+    </div>
+
+    <div class="tab" id="tab-download">
+      <div class="chart-card" style="margin-bottom:24px;">
+        <h3 style="margin-bottom:12px">Import from URL</h3>
+        <p style="font-size:13px;color:var(--text2);margin-bottom:8px;">Download single tracks from YouTube, SoundCloud, Bandcamp, etc.</p>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <input type="text" id="import-url-input" placeholder="https://youtube.com/watch?v=..." style="flex:1;min-width:200px;padding:8px 12px;border-radius:var(--radius);border:1px solid var(--text3);background:var(--bg-el);color:var(--text);font-size:14px;outline:none;">
+          <select id="import-format" style="padding:8px 12px;border-radius:var(--radius);border:1px solid var(--text3);background:var(--bg-el);color:var(--text);font-size:13px;outline:none;">
+            <option value="mp3">MP3 192k</option>
+            <option value="flac">FLAC</option>
+            <option value="opus">Opus 128k</option>
+            <option value="aac">AAC 192k (M4A)</option>
+            <option value="wav">WAV</option>
+            <option value="mp4">MP4 (Video)</option>
+            <option value="mkv">MKV (Video)</option>
+          </select>
+          <button onclick="submitImportUrl()" class="admin-btn" style="padding:8px 16px">Download</button>
+        </div>
+        <div id="import-status" style="display:none;margin-top:8px;font-size:13px;color:var(--text2);"></div>
+      </div>
+
+      <div class="chart-card" style="margin-bottom:24px;">
+        <h3 style="margin-bottom:12px">Import Album</h3>
+        <p style="font-size:13px;color:var(--text2);margin-bottom:8px;">Download an entire album. Paste a YouTube Music playlist/album URL or search.</p>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;">
+          <input type="text" id="album-url-input" placeholder="Playlist URL (optional)" style="flex:1;min-width:200px;padding:8px 12px;border-radius:var(--radius);border:1px solid var(--text3);background:var(--bg-el);color:var(--text);font-size:14px;outline:none;">
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <input type="text" id="album-artist-input" placeholder="Artist name" style="flex:1;min-width:150px;padding:8px 12px;border-radius:var(--radius);border:1px solid var(--text3);background:var(--bg-el);color:var(--text);font-size:14px;outline:none;">
+          <input type="text" id="album-name-input" placeholder="Album name" style="flex:1;min-width:150px;padding:8px 12px;border-radius:var(--radius);border:1px solid var(--text3);background:var(--bg-el);color:var(--text);font-size:14px;outline:none;">
+          <select id="album-format" style="padding:8px 12px;border-radius:var(--radius);border:1px solid var(--text3);background:var(--bg-el);color:var(--text);font-size:13px;outline:none;">
+            <option value="mp3">MP3 192k</option>
+            <option value="flac">FLAC</option>
+            <option value="opus">Opus 128k</option>
+            <option value="aac">AAC 192k (M4A)</option>
+            <option value="wav">WAV</option>
+          </select>
+          <button onclick="submitAlbumImport()" class="admin-btn" style="padding:8px 16px">Import Album</button>
+        </div>
+        <div id="album-import-status" style="display:none;margin-top:8px;font-size:13px;color:var(--text2);"></div>
+      </div>
+    </div>
+
+    <div class="tab" id="tab-maintenance">
+      <h2>Maintenance</h2>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+        <div class="chart-card" style="margin-bottom:0;">
+          <h3 style="margin-bottom:12px">Database</h3>
+          <div id="db-stats" style="font-size:13px;color:var(--text2);margin-bottom:12px;"></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button onclick="dbVacuum()" class="admin-btn admin-btn-danger" style="display:inline-flex;align-items:center;gap:6px;">Vacuum</button>
+            <button onclick="dbIntegrity()" class="admin-btn" style="display:inline-flex;align-items:center;gap:6px;">Check Integrity</button>
+            <button onclick="loadDbStats()" class="admin-btn" style="display:inline-flex;align-items:center;gap:6px;">Refresh Stats</button>
+          </div>
+          <div id="db-msg" style="font-size:12px;color:var(--accent);margin-top:8px;display:none;"></div>
+        </div>
+        <div class="chart-card" style="margin-bottom:0;">
+          <h3 style="margin-bottom:12px">Cover Art</h3>
+          <p style="font-size:13px;color:var(--text2);margin-bottom:8px;">Re-extract cover art from file tags for tracks currently missing covers.</p>
+          <button onclick="reExtractCovers()" class="admin-btn" style="display:inline-flex;align-items:center;gap:6px;">Re-extract Missing Covers</button>
+          <div id="cover-extract-msg" style="font-size:12px;color:var(--accent);margin-top:8px;display:none;"></div>
+        </div>
+      </div>
+      <div class="chart-card" style="margin-top:20px;">
+        <h3 style="margin-bottom:12px">Server Info</h3>
+        <div id="server-info" style="font-size:13px;color:var(--text2);"></div>
+      </div>
+    </div>
+
+    <div class="tab" id="tab-users">
+      <h2>Manage Users <button class="add-btn" id="create-user-btn" title="Create user">+</button></h2>
+      <div id="user-list"></div>
+    </div>
+
+    <div class="tab" id="tab-security">
+      <h2>Security</h2>
+      <div class="chart-card" style="margin-bottom:24px;">
+        <h3 style="margin-bottom:12px">Registration</h3>
+        <div style="display:flex;align-items:center;gap:12px;">
+          <span id="sec-registration-label" style="font-size:13px;color:var(--text2);">Loading...</span>
+          <button class="admin-btn" id="sec-toggle-reg-btn" onclick="toggleRegistration()">Toggle</button>
+        </div>
+      </div>
+      <div class="chart-card">
+        <h3 style="margin-bottom:12px">Failed Login Attempts</h3>
+        <div id="sec-failed-logins-list" style="font-size:13px;color:var(--text2);">Loading...</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Create user modal -->
+<div class="modal-overlay" id="create-modal">
+  <div class="modal">
+    <h3>Create User</h3>
+    <label>Username</label>
+    <input type="text" id="create-username" autocomplete="off">
+    <label>Password</label>
+    <input type="password" id="create-password">
+    <label class="checkbox-row"><input type="checkbox" id="create-admin"> Admin</label>
+    <div class="modal-row">
+      <button class="modal-cancel" onclick="closeModal('create-modal')">Cancel</button>
+      <button class="modal-confirm" onclick="createUser()">Create</button>
+    </div>
+  </div>
+</div>
+
+<!-- Change password modal -->
+<div class="modal-overlay" id="password-modal">
+  <div class="modal">
+    <h3>Change Password — <span id="pw-user-label"></span></h3>
+    <label>New Password</label>
+    <input type="password" id="pw-password">
+    <div class="modal-row">
+      <button class="modal-cancel" onclick="closeModal('password-modal')">Cancel</button>
+      <button class="modal-confirm" onclick="changePassword()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Clean rescan confirmation modal -->
+<div class="modal-overlay" id="clean-modal">
+  <div class="modal">
+    <h3>Clean Rescan</h3>
+    <p style="font-size:13px;color:var(--danger);line-height:1.5;margin:0 0 12px;font-weight:600">
+      This will <strong>delete the entire database</strong> and rescan everything from scratch.
+    </p>
+    <ul style="font-size:13px;color:var(--text2);line-height:1.7;padding-left:18px;margin:0 0 8px">
+      <li>All tracks, play history, and favorites will be purged</li>
+      <li>All cover art files will be deleted and re-extracted</li>
+      <li>Every audio file in the music directory will be re-imported</li>
+      <li>Playlists are emptied (tracks get new IDs)</li>
+    </ul>
+    <div class="modal-row">
+      <button class="modal-cancel" onclick="closeModal('clean-modal')">Cancel</button>
+      <button class="modal-confirm" onclick="closeModal('clean-modal');rescanMusic(true)" style="background:var(--danger);color:#fff">Continue</button>
+    </div>
+  </div>
+</div>
+
+<!-- Context menu -->
+<div class="context-menu" id="context-menu">
+  <div class="context-menu-item" data-action="toggle-admin">Toggle Admin</div>
+  <div class="context-menu-item" data-action="change-pw">Change Password</div>
+  <div class="context-menu-divider"></div>
+  <div class="context-menu-item danger" data-action="delete-user">Delete User</div>
+</div>
+
+<script src="/static/admin.js"></script>
+</body>
+</html>

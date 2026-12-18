@@ -1,0 +1,31 @@
+music/
+data/
+covers/
+__pycache__/
+*.pyc
+venv/
+.venv/
+.env
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+start.sh
+/tmp/
+.idea/
+.vscode/
+*.egg-info/
+dist/
+AGENTS.md
+.github-creds
+
+# Rust
+/target/
+
+
+# Archives / logs
+*.7z
+*.zip
+*.tar
+*.tar.gz
+*.log
