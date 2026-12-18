@@ -18,6 +18,7 @@ start.sh
 dist/
 AGENTS.md
 .github-creds
+HANDOFF.md
 
 # Rust
 /target/
