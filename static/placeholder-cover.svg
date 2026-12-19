@@ -1,4 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300">
   <rect width="300" height="300" fill="#282828"/>
-  <text x="150" y="150" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="48" fill="#535353">&#9835;</text>
+  <g transform="translate(150 150)" fill="none" stroke="#535353" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M-14 34 V-26 L34 -38 V22"/>
+    <ellipse cx="-26" cy="34" rx="12" ry="9"/>
+    <ellipse cx="22" cy="22" rx="12" ry="9"/>
+  </g>
 </svg>

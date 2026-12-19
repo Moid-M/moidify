@@ -64,8 +64,9 @@
     "eq": "Equalizer",
     "streamQuality": "Stream Quality",
     "qualityOriginal": "Original",
-    "qualityMedium": "Medium (256k)",
-    "qualityLow": "Low (128k)",
+    "qualityHigh": "High (192k)",
+    "qualityMedium": "Medium (128k)",
+    "qualityLow": "Low (96k)",
     "qualityVoice": "Voice (64k Opus)",
     "qualityHint": "Requires ffmpeg on the server for transcoding",
     "crossfade": "Crossfade",
@@ -91,7 +92,7 @@
     "password": "Password",
     "confirmPassword": "Confirm Password",
     "email": "Email (optional)",
-    "passwordHint": "At least 3 characters",
+    "passwordHint": "At least 8 characters",
     "loginRequired": "Login required"
   },
   "tracks": {

@@ -28,7 +28,7 @@ async function renderSearchResults(query, navId) {
     var headerHtml = '<div class="content-header"><div class="view-title">Search: "'+esc(query)+'"</div><span style="font-size:13px;color:var(--text-muted);font-weight:400;margin-top:2px;">'+total+' result'+(total!==1?'s':'')+'</span></div>';
 
     if (!total) {
-      content.innerHTML = headerHtml + '<div class="sr-full-empty"><div style="font-size:48px;opacity:0.15;margin-bottom:16px;">\uD83D\uDD0D</div><p style="font-size:18px;font-weight:600;">No results for "'+esc(query)+'"</p><p style="color:var(--text-muted);margin-top:4px;">Try a different search term</p></div>';
+      content.innerHTML = headerHtml + '<div class="sr-full-empty"><div style="opacity:0.15;margin-bottom:16px;"><svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg></div><p style="font-size:18px;font-weight:600;">No results for "'+esc(query)+'"</p><p style="color:var(--text-muted);margin-top:4px;">Try a different search term</p></div>';
       return;
     }
 
@@ -49,7 +49,7 @@ async function renderSearchResults(query, navId) {
       html += '<div class="sr-full-section"><h3 class="sr-full-title">Artists</h3><div class="sr-full-artists">';
       matchedArtists.forEach(function(a) {
         html += '<div class="sr-full-artist" data-artist="'+escAttr(a.artist)+'">'+
-          '<div class="sr-full-artist-icon">\uD83C\uDFA4</div>'+
+          '<div class="sr-full-artist-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg></div>'+
           '<div class="sr-full-artist-info">'+
             '<div class="sr-full-artist-name">'+esc(a.artist)+'</div>'+
             '<div class="sr-full-artist-meta">'+a.track_count+' tracks'+(a.album_count ? ', '+a.album_count+' albums' : '')+'</div>'+

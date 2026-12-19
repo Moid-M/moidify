@@ -7,7 +7,7 @@
 <title>Shared Album — Moidify</title>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{--bg:#0d0d0d;--bg-el:#131313;--bg-hover:#1f1f1f;--card:#1a1a1a;--text:#fff;--text2:#b3b3b3;--text3:#6a6a6a;--accent:#a0a0a0;--accent-dim:rgba(160,160,160,.15);--radius:8px}
+:root{--bg:#121212;--bg-el:#181818;--bg-hover:#232323;--card:#1a1a1a;--text:#fff;--text2:#b3b3b3;--text3:#727272;--accent:#fff;--accent-dim:rgba(255,255,255,.10);--accent-text:#000;--radius:8px}
 body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;min-height:100vh;padding-bottom:90px}
 .wrap{max-width:700px;margin:0 auto;padding:40px 20px 20px}
 .album-header{display:flex;gap:24px;margin-bottom:32px;align-items:center}
@@ -30,7 +30,7 @@ body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSy
 .track-row.active{background:var(--accent-dim)}
 .empty{padding:40px;text-align:center;color:var(--text3);font-size:15px}
 .loading{text-align:center;padding:40px;color:var(--text3)}
-.error{text-align:center;padding:40px;color:#e74c3c}
+.error{text-align:center;padding:40px;color:var(--danger)}
 .footer{text-align:center;margin-top:32px;font-size:13px;color:var(--text3)}
 .footer a{color:var(--accent);text-decoration:none}
 .player-bar{position:fixed;bottom:0;left:0;right:0;background:var(--bg-el);border-top:1px solid rgba(255,255,255,.05);padding:10px 20px;display:none;align-items:center;gap:14px;z-index:100}
@@ -178,7 +178,7 @@ fetch('/api/album-shared/' + token).then(function(r) {
     row.className = 'track-row';
     row.innerHTML =
       '<span class="num">'+(i+1)+'</span>'+
-      '<span class="play-indicator">\u25B6</span>'+
+      '<span class="play-indicator"><svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor" stroke="none"><path d="M8 5v14l11-7z"/></svg></span>'+
       '<span class="title">'+esc(t.title||'Unknown')+'</span>'+
       '<span class="dur">'+dur+'</span>';
     row.addEventListener('click', function() { playTrack(i); });

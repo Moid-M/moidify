@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Moidify</title>
-  <link rel="stylesheet" href="/static/style.css?v=1.8">
+  <link rel="stylesheet" href="/static/style.css?v=1.9">
   <link rel="icon" type="image/png" href="/static/logo.png">
 </head>
 <body>
@@ -32,9 +32,9 @@
         <div class="section-header">
           <span data-i18n="nav.playlists">Your Playlists</span>
           <div style="display:flex;gap:4px;align-items:center;">
-            <button id="new-playlist-folder-btn" title="New Folder" aria-label="New Folder" style="background:none;border:none;color:var(--text-secondary);font-size:14px;cursor:pointer;padding:0 4px;line-height:1;">⊞</button>
+            <button id="new-playlist-folder-btn" title="New Folder" aria-label="New Folder" style="background:none;border:none;color:var(--text-secondary);cursor:pointer;padding:4px;line-height:0;border-radius:4px;"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v6M9 14h6"/></svg></button>
             <button id="new-playlist-btn" title="New Playlist" aria-label="New Playlist" data-i18n-title="playlist.new">+</button>
-            <button id="import-playlist-btn" title="Import playlist" aria-label="Import playlist">↑</button>
+            <button id="import-playlist-btn" title="Import playlist" aria-label="Import playlist" style="background:none;border:none;color:var(--text-secondary);cursor:pointer;padding:4px;line-height:0;border-radius:4px;"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11"/><path d="M8 10l4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></button>
           </div>
         </div>
         <div id="playlist-list"></div>
@@ -97,7 +97,7 @@
       <div class="queue-divider">
         <span data-i18n="tracks.addQueue">Next up</span>
         <span id="queue-count"></span>
-        <button id="queue-jump-btn" class="queue-jump-btn" title="Jump to current track" aria-label="Jump to current track" style="display:none">↓</button>
+        <button id="queue-jump-btn" class="queue-jump-btn" title="Jump to current track" aria-label="Jump to current track" style="display:none"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v13"/><path d="M6 12l6 6 6-6"/><path d="M5 21h14"/></svg></button>
       </div>
       <div id="queue-list"></div>
       <div id="sleep-timer-section" class="queue-section" style="display:none">
@@ -347,29 +347,29 @@
     if (d.setup_needed) { window.location.href = '/setup'; }
   }).catch(function(){});
   </script>
-  <script defer src="/static/js/i18n.js"></script>
-  <script defer src="/static/js/state.js"></script>
-  <script defer src="/static/js/icons.js"></script>
-  <script defer src="/static/js/api.js"></script>
-  <script defer src="/static/js/player.js"></script>
-  <script defer src="/static/js/queue.js"></script>
-  <script defer src="/static/js/lyrics.js"></script>
-  <script defer src="/static/js/animations.js"></script>
-  <script defer src="/static/js/ui/toast.js"></script>
-  <script defer src="/static/js/ui/modal.js"></script>
-  <script defer src="/static/js/ui/sleep-timer.js"></script>
-  <script defer src="/static/js/ui/settings.js"></script>
-  <script defer src="/static/js/ui/context-menu.js"></script>
-  <script defer src="/static/js/ui/eq-panel.js"></script>
-  <script defer src="/static/js/ui/search.js"></script>
-  <script defer src="/static/js/views/home.js"></script>
-  <script defer src="/static/js/views/albums.js"></script>
-  <script defer src="/static/js/views/artists.js"></script>
-  <script defer src="/static/js/views/tracks.js"></script>
-  <script defer src="/static/js/views/playlists.js"></script>
-  <script defer src="/static/js/views/genres.js"></script>
-  <script defer src="/static/js/views/search.js"></script>
-  <script defer src="/static/js/views/navigate.js"></script>
-  <script defer src="/static/js/app.js"></script>
+  <script defer src="/static/js/i18n.js?v=1.9"></script>
+  <script defer src="/static/js/state.js?v=1.9"></script>
+  <script defer src="/static/js/icons.js?v=1.9"></script>
+  <script defer src="/static/js/api.js?v=1.9"></script>
+  <script defer src="/static/js/player.js?v=1.9"></script>
+  <script defer src="/static/js/queue.js?v=1.9"></script>
+  <script defer src="/static/js/lyrics.js?v=1.9"></script>
+  <script defer src="/static/js/animations.js?v=1.9"></script>
+  <script defer src="/static/js/ui/toast.js?v=1.9"></script>
+  <script defer src="/static/js/ui/modal.js?v=1.9"></script>
+  <script defer src="/static/js/ui/sleep-timer.js?v=1.9"></script>
+  <script defer src="/static/js/ui/settings.js?v=1.9"></script>
+  <script defer src="/static/js/ui/context-menu.js?v=1.9"></script>
+  <script defer src="/static/js/ui/eq-panel.js?v=1.9"></script>
+  <script defer src="/static/js/ui/search.js?v=1.9"></script>
+  <script defer src="/static/js/views/home.js?v=1.9"></script>
+  <script defer src="/static/js/views/albums.js?v=1.9"></script>
+  <script defer src="/static/js/views/artists.js?v=1.9"></script>
+  <script defer src="/static/js/views/tracks.js?v=1.9"></script>
+  <script defer src="/static/js/views/playlists.js?v=1.9"></script>
+  <script defer src="/static/js/views/genres.js?v=1.9"></script>
+  <script defer src="/static/js/views/search.js?v=1.9"></script>
+  <script defer src="/static/js/views/navigate.js?v=1.9"></script>
+  <script defer src="/static/js/app.js?v=1.9"></script>
 </body>
 </html>

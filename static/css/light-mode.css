@@ -11,8 +11,14 @@ body.light-mode {
   --text-primary: #121214;
   --text-secondary: #555558;
   --text-muted: #8a8a90;
-  --accent-dim: color-mix(in srgb, var(--accent) 85%, white);
-  --accent-glow: color-mix(in srgb, var(--accent) 30%, white);
+  /* --accent / --accent-hover / --accent-text are written inline by applyAccent();
+     these cascade values only cover the window before that script runs. */
+  --accent: #121214;
+  --accent-hover: #3a3a3e;
+  --accent-dim: rgba(18, 18, 20, 0.08);
+  --accent-glow: rgba(18, 18, 20, 0.15);
+  --accent-text: #ffffff;
+  --danger: #555558;
   --border: #ccccd0;
 }
 

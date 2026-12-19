@@ -142,7 +142,7 @@
 
 .play-btn {
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-text);
   width: 36px;
   height: 36px;
   border-radius: 50%;

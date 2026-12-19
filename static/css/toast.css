@@ -1,4 +1,7 @@
-/* ---- Toast notifications ---- */
+/* ---- Toast notifications ----
+   Monochrome surface: toasts use the elevated canvas + border instead of the old
+   green/red/indigo fills. Errors are set apart by a --danger outline; the message
+   text carries the rest of the meaning. */
 #toast-container {
   position: fixed;
   bottom: calc(var(--player-h, 72px) + 12px);
@@ -13,16 +16,17 @@
   padding: 10px 16px;
   border-radius: 8px;
   font-size: 13.5px;
-  color: #fff;
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
   pointer-events: auto;
   animation: toast-in 0.3s ease-out;
   max-width: 320px;
   box-shadow: 0 4px 16px rgba(0,0,0,0.35);
-  backdrop-filter: blur(8px);
 }
-.toast.toast-success { background: rgba(34,197,94,0.9); }
-.toast.toast-error   { background: rgba(239,68,68,0.9); }
-.toast.toast-info    { background: rgba(99,102,241,0.9); }
+.toast.toast-success { border-color: var(--text-muted); }
+.toast.toast-error   { border-color: var(--danger); }
+.toast.toast-info    { border-color: var(--border); }
 .toast.toast-out     { animation: toast-out 0.3s ease-in forwards; }
 @keyframes toast-in  { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes toast-out { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(12px); } }

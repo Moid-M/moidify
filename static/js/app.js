@@ -708,9 +708,24 @@ var _scanPoll = null;
 function startScannerPoller() {
   if (_scanPoll) return;
   _scanPoll = setInterval(function() {
-    fetch('/api/admin/scanner').then(function(r) { return r.json(); }).then(function(d) {
+    // Phase 6: this used a bare fetch() with no auth header, so every tick
+    // came back 401 and spammed the console. Send the token like `api()` does
+    // and stop polling once the session is rejected instead of retrying
+    // forever.
+    if (!state.token) return;
+    var headers = { 'token': state.token };
+    fetch('/api/admin/scanner', { headers: headers }).then(function(r) {
+      if (r.status === 401 || r.status === 403) {
+        clearInterval(_scanPoll);
+        _scanPoll = null;
+        return null;
+      }
+      return r.ok ? r.json() : null;
+    }).then(function(d) {
+      if (!d) return;
       var el = document.getElementById('scan-indicator');
       var txt = document.getElementById('scan-indicator-text');
+      if (!el || !txt) return;
       if (d.running) {
         el.style.display = '';
         txt.textContent = 'Scanning... ' + d.files_imported + ' / ' + d.files_found;

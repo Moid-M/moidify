@@ -7,12 +7,12 @@
 <title>Set Up Moidify</title>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{--bg:#0d0d0d;--bg-el:#131313;--bg-hover:#1f1f1f;--card:#1a1a1a;--text:#fff;--text2:#b3b3b3;--text3:#6a6a6a;--accent:#a0a0a0;--accent-dim:rgba(160,160,160,.15);--radius:8px;--danger:#e74c3c}
+:root{--bg:#121212;--bg-el:#181818;--bg-hover:#232323;--card:#1a1a1a;--text:#fff;--text2:#b3b3b3;--text3:#727272;--accent:#fff;--accent-dim:rgba(255,255,255,.10);--accent-text:#000;--radius:8px;--danger:#8a8a8a}
 body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center}
 .setup-wrap{width:520px;max-width:94vw}
 .steps{display:flex;gap:8px;margin-bottom:32px;justify-content:center}
 .step{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;background:var(--bg-hover);color:var(--text3);transition:.25s}
-.step.active{background:var(--accent);color:#fff}
+.step.active{background:var(--accent);color:var(--accent-text)}
 .step.done{background:var(--accent-dim);color:var(--accent)}
 .card{background:var(--card);border-radius:var(--radius);padding:36px 32px;border:1px solid var(--bg-hover)}
 .card h1{font-size:22px;margin-bottom:6px;color:var(--accent)}
@@ -26,7 +26,7 @@ body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSy
 .btn-row{display:flex;gap:10px;margin-top:22px;justify-content:flex-end}
 .btn{background:var(--bg-hover);color:var(--text);border:none;border-radius:var(--radius);padding:10px 22px;font-size:14px;cursor:pointer;transition:.15s}
 .btn:hover{background:var(--text3)}
-.btn-primary{background:var(--accent);color:#fff}
+.btn-primary{background:var(--accent);color:var(--accent-text)}
 .btn-primary:hover{opacity:.85}
 .btn-primary:disabled{opacity:.4;cursor:default}
 .upload-zone{border:2px dashed var(--text3);border-radius:var(--radius);padding:30px;text-align:center;cursor:pointer;transition:.2s;margin:16px 0}
@@ -70,7 +70,7 @@ body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSy
       <label>Username</label>
       <input type="text" id="setup-username" value="admin" autocomplete="off">
       <label>Password</label>
-      <input type="password" id="setup-password" placeholder="At least 3 characters">
+      <input type="password" id="setup-password" placeholder="At least 8 characters" autocomplete="new-password">
       <label>Confirm Password</label>
       <input type="password" id="setup-password-confirm" placeholder="Repeat password">
       <label>Music directory</label>

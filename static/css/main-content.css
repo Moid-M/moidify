@@ -121,12 +121,12 @@
   padding: 6px 14px; border: none; border-radius: 20px; font-size: 13px; font-weight: 600;
   cursor: pointer; transition: 0.15s; white-space: nowrap;
 }
-#selection-bar .sel-actions .btn-primary { background: var(--accent); color: #000; }
+#selection-bar .sel-actions .btn-primary { background: var(--accent); color: var(--accent-text); }
 #selection-bar .sel-actions .btn-primary:hover { background: var(--accent-hover); }
 #selection-bar .sel-actions .sel-play-btn,
 #selection-bar .sel-actions .sel-queue-btn {
   background: var(--accent);
-  color: #000;
+  color: var(--accent-text);
   padding: 8px 20px;
   font-size: 14px;
 }

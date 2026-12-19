@@ -49,10 +49,13 @@ function showSettings() {
 
 function renderThemeTab() {
   var container = document.getElementById('tab-theme');
-  var colors = ['#a0a0a0','#ef4444','#f97316','#eab308','#1db954','#3b82f6','#14b8a6'];
+  // Monochrome accent ramp. applyAccent() flips any of these when they would blend
+  // into the current canvas, so every step works in dark and light mode alike.
+  var colors = ['#ffffff', '#d0d0d0', '#9a9a9a', '#4a4a4a'];
   var swatches = '';
   colors.forEach(function(c) {
-    swatches += '<div class="color-swatch'+(c===state.accentColor?' active':'')+'" data-color="'+c+'" style="background:'+c+';"></div>';
+    var shown = (c === state.accentColor) ? (state.accentResolved || c) : c;
+    swatches += '<div class="color-swatch'+(c===state.accentColor?' active':'')+'" data-color="'+c+'" style="background:'+shown+';" title="'+shown+'"></div>';
   });
 
   var lightChecked = state.lightMode ? ' checked' : '';
@@ -73,7 +76,7 @@ function renderThemeTab() {
   ];
 
   container.innerHTML =
-    '<div class="settings-section" data-i18n-section="themeColor"><h3 data-i18n="settings.themeColor">Theme Color</h3><div class="color-grid">'+swatches+'</div>'+
+    '<div class="settings-section"><h3 data-i18n="settings.themeColor">Theme Color</h3><div class="color-grid">'+swatches+'</div>'+
     '<div class="color-custom-wrap"><input type="color" id="custom-color" value="'+state.accentColor+'"><span style="color:var(--text-muted);font-size:13px;">Custom</span></div></div>'+
     '<div class="settings-section"><h3 data-i18n="settings.appearance">Appearance</h3>'+
     '<label class="toggle-row" data-i18n-row="light"><span data-i18n="settings.lightMode">Light Mode</span><input type="checkbox" id="light-toggle"'+lightChecked+'><span class="toggle-slider"></span></label>'+
@@ -386,9 +389,11 @@ function renderPlaybackTab() {
     presetHtml += '<button class="eq-preset-btn'+(state.eqPreset===name?' active':'')+'" data-preset="'+name+'">'+name+'</button>';
   });
 
-  var qualityLabels = {original:'Original (passthrough)', high:'High (192k Opus)', medium:'Medium (128k Opus)', low:'Low (96k Opus)', voice:'Voice (64k Opus)'};
+  var qualityLabels = {original:'settings.qualityOriginal', high:'settings.qualityHigh', medium:'settings.qualityMedium', low:'settings.qualityLow', voice:'settings.qualityVoice'};
   var qualityBtns = Object.keys(qualityLabels).map(function(k) {
-    return '<button class="eq-preset-btn'+(state.streamQuality===k?' active':'')+'" data-quality="'+k+'">'+qualityLabels[k]+'</button>';
+    var label = _(qualityLabels[k]);
+    if (label === qualityLabels[k]) label = k.charAt(0).toUpperCase() + k.slice(1);
+    return '<button class="eq-preset-btn'+(state.streamQuality===k?' active' : '')+'" data-quality="'+k+'">'+esc(label)+'</button>';
   }).join('');
 
   var gaplessChecked = state.gapless ? ' checked' : '';
@@ -397,9 +402,9 @@ function renderPlaybackTab() {
 
   container.innerHTML =
     '<div class="settings-section"><h3>Equalizer</h3><div class="eq-presets">'+presetHtml+'</div><div class="eq-grid">'+bands+'</div></div>'+
-    '<div class="settings-section"><h3>Stream Quality</h3>'+
+    '<div class="settings-section"><h3 data-i18n="settings.streamQuality">Stream Quality</h3>'+
     '<div class="eq-presets">'+qualityBtns+'</div>'+
-    '<p style="font-size:12px;color:var(--text-muted);margin-top:4px">Requires ffmpeg on the server for transcoding. Otherwise plays original.</p></div>'+
+    '<p style="font-size:12px;color:var(--text-muted);margin-top:4px" data-i18n="settings.qualityHint">Requires ffmpeg on the server for transcoding. Otherwise plays original.</p></div>'+
     '<div class="settings-section"><h3>Gapless Playback</h3>'+
     '<label class="toggle-row"><span>Preload and crossfade next track</span><input type="checkbox" id="gapless-toggle"'+gaplessChecked+'><span class="toggle-slider"></span></label></div>'+
     '<div class="settings-section"><h3>Autoplay / Radio</h3>'+

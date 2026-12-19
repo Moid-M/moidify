@@ -72,7 +72,7 @@ body.light-mode #modal-overlay { background: rgba(0,0,0,0.3); }
 #modal input:focus { background: var(--bg-hover); outline: 1px solid var(--accent-dim); }
 #modal .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px; }
 #modal .modal-actions button { padding: 8px 20px; border: none; border-radius: 20px; cursor: pointer; font-size: 14px; font-weight: 600; }
-.btn-primary { background: var(--accent); color: #000; }
+.btn-primary { background: var(--accent); color: var(--accent-text); }
 .btn-primary:hover { background: var(--accent-hover); }
 .btn-secondary { background: transparent; color: var(--text-secondary); border: 1px solid var(--text-muted); }
 .btn-secondary:hover { color: var(--text-primary); border-color: var(--text-primary); }

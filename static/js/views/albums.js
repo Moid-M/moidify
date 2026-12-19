@@ -44,7 +44,9 @@ async function renderAlbums(navId) {
         wrapper.className = 'album-group';
         var header = document.createElement('div');
         header.className = 'album-group-header';
-        header.innerHTML = '<span class="album-group-arrow">'+(expanded?'▾':'▸')+'</span><span class="album-group-name">'+esc(group.base_album)+'</span><span class="album-group-artist">'+esc(group.artist||'Unknown Artist')+'</span><span class="album-group-count">'+group.versions.length+' versions</span>';
+        header.innerHTML = '<span class="album-group-arrow">'+(expanded
+          ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>'
+          : '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>')+'</span><span class="album-group-name">'+esc(group.base_album)+'</span><span class="album-group-artist">'+esc(group.artist||'Unknown Artist')+'</span><span class="album-group-count">'+group.versions.length+' versions</span>';
         header.addEventListener('click', function() {
           if (!state.expandedAlbumGroups) state.expandedAlbumGroups = [];
           var idx = state.expandedAlbumGroups.indexOf(group.base_album);

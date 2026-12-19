@@ -84,11 +84,11 @@ var EQ_PRESETS = {
   'Vocal':         [-2,-2,-1,0,2,4,5,4,2,0],
 };
 
+// Hover colour for a given accent. Only neutral steps are listed; any other colour
+// (e.g. one picked with the custom colour input) falls through to lighten/darkenColor.
 var PALETTE = {
-  '#a0a0a0': '#c8c8c8', '#808080': '#a0a0a0', '#606060': '#808080', '#ec4899': '#f472b6',
-  '#be185d': '#ec4899', '#f43f5e': '#fb7185', '#ef4444': '#f87171', '#f97316': '#fb923c',
-  '#eab308': '#facc15', '#1db954': '#22c55e', '#06b6d4': '#22d3ee', '#14b8a6': '#2dd4bf',
-  '#3b82f6': '#60a5fa', '#8b5cf6': '#a78bfa',
+  '#ffffff': '#d6d6d6', '#d0d0d0': '#eaeaea', '#9a9a9a': '#bcbcbc', '#4a4a4a': '#6e6e6e',
+  '#a0a0a0': '#c8c8c8', '#808080': '#a0a0a0', '#606060': '#808080',
 };
 
 function formatTime(sec) {
@@ -139,13 +139,29 @@ function escAttr(s) {
 }
 
 function applyAccent(color) {
-  state.accentColor = color;
-  document.documentElement.style.setProperty('--accent', color);
-  var hover = PALETTE[color] || lightenColor(color, 30);
-  document.documentElement.style.setProperty('--accent-hover', hover);
-  var dim = hexToRgba(color, 0.15);
-  document.documentElement.style.setProperty('--accent-dim', dim);
-  localStorage.setItem('moidify_accent', color);
+  var chosen = color || '#ffffff';
+  var canvas = canvasColor();
+  // A picked colour that would blend into the canvas (white on white, grey on grey)
+  // is flipped to its opposite so the accent always reads as an accent.
+  var accent = chosen;
+  if (contrastRatio(accent, canvas) < 2.5) accent = invertColor(accent);
+  // Text drawn *on* the accent fill: whichever of black/white has more contrast.
+  var onAccent = contrastRatio(accent, '#000000') >= contrastRatio(accent, '#ffffff')
+    ? '#000000' : '#ffffff';
+  var lum = colorLuminance(accent);
+  var hover = PALETTE[accent] || ((lum !== null && lum > 0.4)
+    ? darkenColor(accent, 16)
+    : lightenColor(accent, 24));
+
+  state.accentColor = chosen;
+  state.accentResolved = accent;
+  var root = document.documentElement;
+  root.style.setProperty('--accent', accent);
+  root.style.setProperty('--accent-text', onAccent);
+  root.style.setProperty('--accent-hover', hover);
+  root.style.setProperty('--accent-dim', hexToRgba(accent, 0.12));
+  root.style.setProperty('--accent-glow', hexToRgba(accent, 0.25));
+  localStorage.setItem('moidify_accent', chosen);
 }
 
 function applyTheme() {
@@ -157,6 +173,8 @@ function applyTheme() {
   localStorage.setItem('moidify_light', state.lightMode);
   localStorage.setItem('moidify_auto_theme', state.autoTheme);
   applyCustomThemeColors();
+  // The canvas may just have changed, so the accent has to be re-derived from it.
+  applyAccent(state.accentColor);
 }
 
 function applyLiquidGlass() {
@@ -181,6 +199,57 @@ function lightenColor(hex, percent) {
   var G = Math.min(255, ((num >> 8) & 0x00FF) + amt);
   var B = Math.min(255, (num & 0x0000FF) + amt);
   return '#' + (0x1000000 + R * 0x10000 + G * 0x100 + B).toString(16).slice(1);
+}
+
+function darkenColor(hex, percent) {
+  var num = parseInt(hex.replace('#', ''), 16);
+  var amt = Math.round(2.55 * percent);
+  var R = Math.max(0, (num >> 16) - amt);
+  var G = Math.max(0, ((num >> 8) & 0x00FF) - amt);
+  var B = Math.max(0, (num & 0x0000FF) - amt);
+  return '#' + (0x1000000 + R * 0x10000 + G * 0x100 + B).toString(16).slice(1);
+}
+
+function parseHex(hex) {
+  var h = String(hex == null ? '' : hex).trim().replace(/^#/, '');
+  if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+  if (!/^[0-9a-fA-F]{6}$/.test(h)) return null;
+  return parseInt(h, 16);
+}
+
+// WCAG relative luminance (0..1).
+function colorLuminance(hex) {
+  var n = parseHex(hex);
+  if (n === null) return null;
+  function ch(v) {
+    v /= 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  }
+  return 0.2126 * ch((n >> 16) & 255) + 0.7152 * ch((n >> 8) & 255) + 0.0722 * ch(n & 255);
+}
+
+function contrastRatio(a, b) {
+  var la = colorLuminance(a);
+  var lb = colorLuminance(b);
+  if (la === null || lb === null) return 1;
+  var hi = Math.max(la, lb);
+  var lo = Math.min(la, lb);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+function invertColor(hex) {
+  var n = parseHex(hex);
+  if (n === null) return hex;
+  return '#' + (0x1000000 + (0xFFFFFF ^ n)).toString(16).slice(1);
+}
+
+// Canvas the accent has to sit on, read back from the cascade so that custom theme
+// colours (applyCustomThemeColors) are taken into account.
+function canvasColor() {
+  var v = '';
+  try { v = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(); } catch (e) {}
+  if (parseHex(v) !== null) return v;
+  return (document.body && document.body.classList.contains('light-mode')) ? '#f2f2f5' : '#121212';
 }
 
 function hexToRgba(hex, alpha) {

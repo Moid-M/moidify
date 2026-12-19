@@ -19,7 +19,7 @@
   gap: 6px;
   padding: 8px 18px;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-text);
   border: none;
   border-radius: 20px;
   font-size: 13px;
@@ -39,7 +39,7 @@
   gap: 5px;
   padding: 5px 14px;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-text);
   border: none;
   border-radius: 16px;
   font-size: 12.5px;
@@ -59,7 +59,7 @@
   gap: 5px;
   padding: 5px 14px;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-text);
   border: none;
   border-radius: 16px;
   font-size: 12.5px;
@@ -333,7 +333,7 @@
   position: absolute;
   bottom: calc(100% + 6px);
   background: var(--accent);
-  color: #000;
+  color: var(--accent-text);
   font-size: 11px;
   font-weight: 700;
   padding: 2px 6px;
@@ -555,7 +555,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   cursor: pointer;
   transition: 0.15s;
 }
-.reset-defaults-btn:hover { background: rgba(231,76,60,0.15); }
+.reset-defaults-btn:hover { background: var(--accent-dim); }
 
 /* ---- Theme color sliders ---- */
 .theme-slider-row {

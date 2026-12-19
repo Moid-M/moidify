@@ -18,6 +18,12 @@
 .drag-handle:hover { background: var(--accent); }
 #sidebar-drag { right: -2px; }
 #queue-drag { left: -2px; }
+/* The resize grips deliberately sit 2px outside their panel so they straddle
+   the edge. Because `overflow-y: auto` forces the other axis to compute from
+   `visible` to `auto` (CSS Overflow), that stray 2px painted a horizontal
+   scrollbar along the bottom of the sidebar. Neither panel scrolls sideways,
+   so pin the axis instead of moving the grip. */
+#sidebar, .queue-panel { overflow-x: hidden; }
 #sidebar, #queue-panel { user-select: none; }
 body.resizing { cursor: col-resize; user-select: none; }
 body.resizing .drag-handle { background: var(--accent); }
@@ -298,7 +304,7 @@ body.resizing .drag-handle { background: var(--accent); }
 
 #login-btn {
   background: var(--accent);
-  color: #000;
+  color: var(--accent-text);
 }
 #login-btn:hover { background: var(--accent-hover); }
 

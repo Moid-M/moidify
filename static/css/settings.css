@@ -2,7 +2,7 @@
 .settings-section { margin-bottom: 20px; }
 .settings-section h3 { font-size: 14px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); margin-bottom: 12px; }
 .color-grid { display: flex; gap: 10px; flex-wrap: wrap; }
-.color-swatch { width: 40px; height: 40px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; transition: 0.15s; }
+.color-swatch { width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--border); cursor: pointer; transition: 0.15s; }
 .color-swatch:hover { transform: scale(1.15); }
 .color-swatch.active { border-color: var(--text-primary); }
 .color-custom-wrap { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
@@ -47,7 +47,7 @@
   top: -4px;
   right: -4px;
   background: var(--accent);
-  color: #000;
+  color: var(--accent-text);
   font-size: 10px;
   font-weight: 700;
   min-width: 16px;
@@ -190,7 +190,7 @@
   transition: 0.15s;
 }
 .eq-preset-btn:hover { border-color: var(--text-primary); color: var(--text-primary); }
-.eq-preset-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.eq-preset-btn.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 
 /* ---- Crossfade slider ---- */
 .crossfade-wrap { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
@@ -267,7 +267,7 @@
   transition: 0.15s;
 }
 .anim-speed-btn:hover { border-color: var(--text-primary); color: var(--text-primary); }
-.anim-speed-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.anim-speed-btn.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 
 /* ---- Sleep timer ---- */
 #sleep-timer-section { border-top: 1px solid var(--player-border); margin-top: 4px; }
@@ -280,5 +280,5 @@
   padding: 2px 8px;
   border-radius: 10px;
 }
-.sleep-cancel-btn:hover { background: rgba(231,76,60,0.15); }
+.sleep-cancel-btn:hover { background: var(--accent-dim); }
 .queue-section { padding-bottom: 8px; }

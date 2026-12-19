@@ -116,7 +116,8 @@ function drawPieChart(canvas, labels, values, colors) {
   var total = values.reduce(function(a,b){return a+b}, 0);
   if (!total) return;
   var cx = w/2, cy = h/2, r = Math.min(cx, cy) - 12;
-  var palette = ['#a0a0a0','#3b82f6','#22c55e','#f59e0b','#ef4444','#ec4899','#14b8a6','#f97316','#8b5cf6','#06b6d4'];
+  // Neutral ramp: the donut is monochrome, slices are told apart by the legend/labels.
+  var palette = ['#ffffff','#e8e8e8','#d1d1d1','#bababa','#a3a3a3','#8c8c8c','#757575','#5e5e5e','#474747','#303030'];
   var start = -Math.PI / 2;
   for (var i = 0; i < values.length; i++) {
     var angle = (values[i] / total) * 2 * Math.PI;
@@ -487,10 +488,10 @@ function fmtUptime(s) {
 }
 
 function pctColor(pct) {
+  // Monochrome resource bars: the fill already encodes the value, so only an
+  // over-budget reading gets the (neutral) danger treatment.
   if (pct == null) return 'var(--accent)';
-  if (pct < 50) return '#22c55e';
-  if (pct < 80) return '#f59e0b';
-  return '#ef4444';
+  return pct >= 80 ? 'var(--danger)' : 'var(--text-secondary)';
 }
 
 function setResBar(barId, valId, pct, label) {
@@ -687,7 +688,7 @@ function renderTracks() {
     html += '<tr data-track-id="'+t.id+'"><td><input type="checkbox" class="track-check" data-id="'+t.id+'" '+checked+'></td>'+
       '<td>'+t.id+'</td><td>'+esc(t.title||'')+'</td><td>'+esc(t.artist||'')+'</td><td>'+esc(t.album||'')+'</td><td>'+dur+'</td>'+
       '<td><button class="lrc-btn '+hasLyrics+'" data-id="'+t.id+'" title="Left-click: upload LRC, Right-click: remove lyrics"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></button>'+
-      '<button class="fetch-lyrics-btn" data-id="'+t.id+'" title="Fetch from LRCLib">↻</button></td>'+
+      '<button class="fetch-lyrics-btn" data-id="'+t.id+'" title="Fetch from LRCLib"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></svg></button></td>'+
       '<td><button class="del-btn" data-id="'+t.id+'" data-title="'+esc(t.title||'')+'">Delete</button></td></tr>';
   }
   document.getElementById('track-body').innerHTML = html;
@@ -1313,7 +1314,7 @@ async function dbIntegrity() {
     var r = await api('/api/admin/db/integrity');
     var d = await r.json();
     if (d.ok) {
-      msg.style.color = '#22c55e';
+      msg.style.color = 'var(--accent)';
       msg.textContent = 'Integrity check passed';
     } else {
       msg.style.color = 'var(--danger)';

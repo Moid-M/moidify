@@ -14,7 +14,23 @@ use axum::http::{HeaderName, HeaderValue, Method};
 use axum::Router;
 use tower_http::compression::CompressionLayer;
 use tower_http::cors::CorsLayer;
+use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
+
+/// Phase 6: without `Cache-Control` the browser fell back to *heuristic*
+/// caching (10% of the age since `Last-Modified`), so a changed `.js`/`.css`
+/// could stay stale for hours — the smoke test hit exactly that. `no-cache`
+/// still allows the response to be cached, but requires revalidation, and
+/// `ServeDir` answers `If-Modified-Since` with a cheap 304.
+///
+/// Long-lived immutable caching needs fingerprinted URLs; tracked in TODO
+/// Phase 7 rather than bolted on here.
+fn revalidate_cache() -> SetResponseHeaderLayer<HeaderValue> {
+    SetResponseHeaderLayer::overriding(
+        axum::http::header::CACHE_CONTROL,
+        HeaderValue::from_static("no-cache"),
+    )
+}
 
 /// Phase 3 CORS: the frontend is served from this same origin (same-origin
 /// requests never need CORS headers), and `CorsLayer::permissive()` let
@@ -56,8 +72,15 @@ pub fn build_router(state: state::AppState) -> Router {
     let static_dir = crate::config::base_dir().join("static");
     Router::new()
         .merge(routes::api_router())
-        .merge(routes::pages::router())
-        .nest_service("/static", tower_http::services::ServeDir::new(static_dir))
+        // Pages and static assets are revalidated on every load (see
+        // `revalidate_cache`); the API keeps its own caching semantics.
+        .merge(routes::pages::router().layer(revalidate_cache()))
+        .nest_service(
+            "/static",
+            tower::ServiceBuilder::new()
+                .layer(revalidate_cache())
+                .service(tower_http::services::ServeDir::new(static_dir)),
+        )
         .fallback(routes::not_found)
         .layer(axum::middleware::from_fn(
             crate::util::security::security_headers,

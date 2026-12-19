@@ -7,10 +7,52 @@
 <title>Moidify Admin</title>
 <link rel="stylesheet" href="/static/admin.css">
 <script>
-var accent = localStorage.getItem('moidify_accent') || '#a0a0a0';
-document.documentElement.style.setProperty('--accent', accent);
-var isLight = localStorage.getItem('moidify_light') === 'true';
-if (isLight) { document.documentElement.style.setProperty('--bg', '#f5f5f5'); document.documentElement.style.setProperty('--bg-el', '#ffffff'); document.documentElement.style.setProperty('--bg-hover', '#e8e8e8'); document.documentElement.style.setProperty('--card', '#ffffff'); document.documentElement.style.setProperty('--text', '#1a1a1a'); document.documentElement.style.setProperty('--text2', '#666666'); document.documentElement.style.setProperty('--text3', '#999999'); document.documentElement.style.setProperty('--accent-dim', 'color-mix(in srgb, var(--accent) 90%, white)'); }
+(function() {
+  var isLight = localStorage.getItem('moidify_light') === 'true';
+  var canvas = isLight ? '#f5f5f5' : '#121212';
+  var accent = localStorage.getItem('moidify_accent') || '#ffffff';
+
+  function rgb(hex) {
+    var h = String(hex).replace('#', '');
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    if (!/^[0-9a-fA-F]{6}$/.test(h)) return null;
+    var n = parseInt(h, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function lum(hex) {
+    var c = rgb(hex);
+    if (!c) return null;
+    function ch(v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+    return 0.2126 * ch(c[0]) + 0.7152 * ch(c[1]) + 0.0722 * ch(c[2]);
+  }
+  function ratio(a, b) {
+    var la = lum(a), lb = lum(b);
+    if (la === null || lb === null) return 1;
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+  }
+  // Mirrors state.applyAccent(): flip an accent that would blend into the canvas and
+  // choose the text colour with the better contrast on top of it.
+  var c = rgb(accent);
+  if (c && ratio(accent, canvas) < 2.5) {
+    accent = '#' + ('000000' + (0xFFFFFF ^ ((c[0] << 16) | (c[1] << 8) | c[2])).toString(16)).slice(-6);
+    c = rgb(accent);
+  }
+  var root = document.documentElement;
+  root.style.setProperty('--accent', accent);
+  root.style.setProperty('--accent-text', ratio(accent, '#000000') >= ratio(accent, '#ffffff') ? '#000000' : '#ffffff');
+  if (c) root.style.setProperty('--accent-dim', 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',0.12)');
+
+  if (isLight) {
+    root.style.setProperty('--bg', '#f5f5f5');
+    root.style.setProperty('--bg-el', '#ffffff');
+    root.style.setProperty('--bg-hover', '#e8e8e8');
+    root.style.setProperty('--card', '#ffffff');
+    root.style.setProperty('--text', '#1a1a1a');
+    root.style.setProperty('--text2', '#666666');
+    root.style.setProperty('--text3', '#999999');
+    root.style.setProperty('--danger', '#555558');
+  }
+})();
 </script>
 </head>
 <body>

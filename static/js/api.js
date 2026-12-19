@@ -122,12 +122,17 @@ async function loadPlaylists() {
       folderEl.className = 'playlist-folder';
       var isExpanded = localStorage.getItem('moidify_folder_open_' + folder.id) !== 'false';
       var folderPls = byFolder[folder.id] || [];
+      var folderToggleSvg = function(expanded) {
+        return expanded
+          ? '<svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>'
+          : '<svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
+      };
       folderEl.innerHTML =
         '<div class="playlist-folder-header">'+
-          '<span class="playlist-folder-toggle">'+(isExpanded ? '\u25BC' : '\u25B6')+'</span>'+
+          '<span class="playlist-folder-toggle">'+folderToggleSvg(isExpanded)+'</span>'+
           '<span class="playlist-folder-name">'+esc(folder.name)+'</span>'+
           '<span class="playlist-folder-count">'+folderPls.length+'</span>'+
-          '<button class="del-pl" data-folder="'+folder.id+'" title="Delete folder"><svg viewBox='0 0 24 24' width='12' height='12' fill='none' stroke='currentColor' stroke-width='2'><line x1='18' y1='6' x2='6' y2='18'/><line x1='6' y1='6' x2='18' y2='18'/></svg></button>'+
+          '<button class="del-pl" data-folder="'+folder.id+'" title="Delete folder"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>'+
         '</div>'+
         '<div class="playlist-folder-items"'+(isExpanded?'':' style="display:none"')+'>'+
         '</div>';
@@ -138,7 +143,7 @@ async function loadPlaylists() {
         var toggle = folderEl.querySelector('.playlist-folder-toggle');
         var expanded = items.style.display !== 'none';
         items.style.display = expanded ? 'none' : '';
-        toggle.textContent = expanded ? '\u25B6' : '\u25BC';
+        toggle.innerHTML = folderToggleSvg(!expanded);
         localStorage.setItem('moidify_folder_open_' + folder.id, !expanded);
       });
       var delBtn = folderEl.querySelector('.del-pl');
@@ -169,7 +174,7 @@ function createPlaylistItem(pl) {
   var isPinned = state.pinnedPlaylists.indexOf(pl.id) !== -1;
   var item = document.createElement('div');
   item.className = 'playlist-item'+(state.currentView==='playlist'&&state.currentData===pl.id?' active':'');
-  item.innerHTML = '<button class="pin-btn'+(isPinned?' pinned':'')+'" data-pl="'+pl.id+'" title="Pin">'+(isPinned?iconPinFilled():iconPin())+'</button><span>'+esc(pl.name)+'</span><button class="del-pl" data-pl="'+pl.id+'" title="Delete"><svg viewBox='0 0 24 24' width='12' height='12' fill='none' stroke='currentColor' stroke-width='2'><line x1='18' y1='6' x2='6' y2='18'/><line x1='6' y1='6' x2='18' y2='18'/></svg></button>';
+  item.innerHTML = '<button class="pin-btn'+(isPinned?' pinned':'')+'" data-pl="'+pl.id+'" title="Pin">'+(isPinned?iconPinFilled():iconPin())+'</button><span>'+esc(pl.name)+'</span><button class="del-pl" data-pl="'+pl.id+'" title="Delete"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>';
   item.addEventListener('click',function(e){if(e.target.tagName==='BUTTON')return;navigate('playlist',pl.id);});
   qs('.pin-btn',item).addEventListener('click',function(e){e.stopPropagation();togglePinPlaylist(pl.id);});
   qs('.del-pl',item).addEventListener('click',function(e){e.stopPropagation();deletePlaylist(pl.id);});
