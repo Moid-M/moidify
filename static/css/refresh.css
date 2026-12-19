@@ -1,0 +1,305 @@
+/* ===========================================================================
+   Phase 6 visual refresh — depth, artwork ambience, hero, type, motion.
+
+   Imported last so these rules win over the earlier stylesheets at equal
+   specificity. Everything here stays inside the neutral palette: the only
+   hue that ever appears is --ambient-rgb, sampled from album artwork and
+   desaturated hard by animations.updateBackdrop().
+   =========================================================================== */
+
+/* ---- A. Elevation: planes are separated by value + shadow, not hairlines -- */
+#content { position: relative; }
+
+/* Soft wash of the current artwork's colour across the top of the page.
+   `opacity` carries the strength so JS only ever writes one number. */
+#content::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 480px;
+  background: radial-gradient(ellipse 95% 100% at 50% -25%,
+              rgba(var(--ambient-rgb), 0.9) 0%,
+              rgba(var(--ambient-rgb), 0) 72%);
+  opacity: var(--ambient-a);
+  pointer-events: none;
+  z-index: 0;
+}
+/* The tint is tuned for a dark canvas; on white it would read as smog. */
+body.light-mode #content::before,
+body.light-mode .home-hero::before {
+  opacity: calc(var(--ambient-a) * 0.5);
+}
+
+/* ---- E. Type scale: three clear steps with real weight contrast ---------- */
+.view-title {
+  font-size: clamp(26px, 2.6vw, 34px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.home-section-title {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.section-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* ---- C. Home hero -------------------------------------------------------- */
+.home-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 16px;
+  padding: 34px 34px 30px;
+  margin-bottom: 34px;
+  background: linear-gradient(155deg, var(--bg-elevated) 0%, var(--bg-card) 55%, var(--bg) 100%);
+  box-shadow: var(--shadow-md);
+}
+
+/* Ambient artwork glow — sits above the hero background, below the copy. */
+.home-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 75% 130% at 18% 0%,
+              rgba(var(--ambient-rgb), 1) 0%,
+              rgba(var(--ambient-rgb), 0) 70%);
+  opacity: var(--ambient-a);
+  z-index: 0;
+}
+
+/* Slow monochrome sheen so the panel is never perfectly static. */
+.home-hero::after {
+  content: '';
+  position: absolute;
+  inset: -45%;
+  background:
+    radial-gradient(circle at 32% 24%, rgba(255, 255, 255, 0.055), transparent 46%),
+    radial-gradient(circle at 78% 76%, rgba(255, 255, 255, 0.035), transparent 46%);
+  animation: hero-drift 20s ease-in-out infinite alternate;
+  z-index: 0;
+  pointer-events: none;
+}
+@keyframes hero-drift {
+  from { transform: translate3d(-3%, -2%, 0) rotate(0deg); }
+  to   { transform: translate3d(3%, 2%, 0) rotate(5deg); }
+}
+
+.home-hero-inner { position: relative; z-index: 1; }
+
+.home-hero-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  opacity: 0.75;
+  margin-bottom: 10px;
+}
+.home-hero-title {
+  font-size: clamp(30px, 4vw, 46px);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+  color: var(--text-primary);
+}
+.home-hero-sub {
+  margin-top: 12px;
+  max-width: 46ch;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+.home-hero-empty { display: none; margin-top: 16px; }
+.home-hero.is-empty .home-hero-empty { display: block; }
+.home-hero.is-empty .home-quick { display: none; }
+
+.hero-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 11px 22px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.16s ease, transform 0.16s ease, border-color 0.16s ease;
+}
+.hero-btn:hover { background: var(--bg-elevated); transform: translateY(-1px); }
+.hero-btn-primary {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: transparent;
+}
+.hero-btn-primary:hover { background: var(--accent-hover); }
+
+/* Quick tiles — the shortcuts that make the landing screen useful. */
+.home-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 24px;
+}
+.quick-tile {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, transform 0.16s ease, border-color 0.16s ease;
+}
+.quick-tile:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.16);
+  transform: translateY(-2px);
+}
+.quick-tile svg { opacity: 0.7; flex-shrink: 0; }
+body.light-mode .quick-tile {
+  background: rgba(0, 0, 0, 0.06);
+  border-color: rgba(0, 0, 0, 0.10);
+}
+body.light-mode .quick-tile:hover {
+  background: rgba(0, 0, 0, 0.11);
+  border-color: rgba(0, 0, 0, 0.16);
+}
+
+/* ---- B. Cards: lift, artwork scale, play affordance ---------------------- */
+.home-card {
+  background: var(--bg-card);
+  padding: 12px;
+  border-radius: var(--radius-lg);
+  transition: background 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+.home-card:hover {
+  background: var(--bg-elevated);
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-md);
+}
+.home-card-media {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius);
+  margin-bottom: 10px;
+  background: var(--bg-hover);
+}
+.home-card-media .home-card-img {
+  margin-bottom: 0;
+  border-radius: 0;
+  transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.3, 1), filter 0.25s ease;
+}
+.home-card-media .home-card-img-album { border-radius: 0; }
+.home-card:hover .home-card-media .home-card-img {
+  transform: scale(1.05);
+  filter: brightness(0.62);
+}
+/* Circular artist artwork keeps its shape when the card lifts. */
+.home-card-media .home-card-artist { border-radius: 50%; }
+.home-card-media-round { border-radius: 50%; }
+
+.home-card-play {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: var(--shadow-md);
+  opacity: 0;
+  transform: translateY(10px) scale(0.88);
+  transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.2, 0.7, 0.3, 1);
+  cursor: pointer;
+}
+.home-card:hover .home-card-play,
+.home-card-play:focus-visible {
+  opacity: 1;
+  transform: none;
+}
+.home-card-play:hover { transform: scale(1.06); }
+
+.album-card {
+  transition: background 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+.album-card:hover {
+  background: var(--bg-elevated);
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-md);
+}
+
+.home-track-row { transition: background 0.15s ease, transform 0.15s ease; }
+.home-track-row:hover { transform: translateX(3px); }
+
+/* ---- F. Motion: view entrance, card stagger ----------------------------- */
+@keyframes view-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: none; }
+}
+#content > *, .home-section {
+  animation: view-in 0.34s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: none; }
+}
+.home-grid > * { animation: card-in 0.4s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+.home-grid > *:nth-child(1)  { animation-delay: 0.03s; }
+.home-grid > *:nth-child(2)  { animation-delay: 0.07s; }
+.home-grid > *:nth-child(3)  { animation-delay: 0.11s; }
+.home-grid > *:nth-child(4)  { animation-delay: 0.15s; }
+.home-grid > *:nth-child(5)  { animation-delay: 0.19s; }
+.home-grid > *:nth-child(6)  { animation-delay: 0.23s; }
+.home-grid > *:nth-child(7)  { animation-delay: 0.27s; }
+.home-grid > *:nth-child(8)  { animation-delay: 0.31s; }
+.home-grid > *:nth-child(9)  { animation-delay: 0.35s; }
+.home-grid > *:nth-child(10) { animation-delay: 0.39s; }
+.home-grid > *:nth-child(n+11) { animation-delay: 0.42s; }
+
+/* ---- Reduced motion: the user setting and the OS preference -------------- */
+@media (prefers-reduced-motion: reduce) {
+  #content > *, .home-section, .home-grid > *, .home-card,
+  .home-card-media .home-card-img, .home-card-play,
+  .quick-tile, .hero-btn, .album-card, .home-track-row {
+    animation: none !important;
+    transition: none !important;
+  }
+  .home-hero::after { animation: none !important; }
+}
+.anim-disabled #content > *,
+.anim-disabled .home-section,
+.anim-disabled .home-grid > *,
+.anim-disabled .home-hero::after {
+  animation: none !important;
+}
+.anim-disabled .home-card,
+.anim-disabled .home-card-media .home-card-img,
+.anim-disabled .quick-tile,
+.anim-disabled .hero-btn,
+.anim-disabled .album-card,
+.anim-disabled .home-track-row {
+  transition: none !important;
+}
+.anim-disabled .home-card:hover,
+.anim-disabled .album-card:hover,
+.anim-disabled .home-track-row:hover,
+.anim-disabled .quick-tile:hover,
+.anim-disabled .hero-btn:hover {
+  transform: none;
+}

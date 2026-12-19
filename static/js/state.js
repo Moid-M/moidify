@@ -12,7 +12,11 @@ var state = {
   queue: [],
   currentIndex: -1,
   playlists: [],
-  accentColor: localStorage.getItem('moidify_accent') || '#a0a0a0',
+  // White is the default so it matches the `--accent` token in variables.css.
+  // The old `#a0a0a0` came from the Python-era palette and left the play
+  // button, active nav and primary CTAs a flat mid-grey at runtime even
+  // though the stylesheet already said white.
+  accentColor: localStorage.getItem('moidify_accent') || '#ffffff',
   eq: safeJSON('moidify_eq', null),
   eqPreset: localStorage.getItem('moidify_eq_preset') || 'Normal',
   crossfade: parseFloat(localStorage.getItem('moidify_crossfade') || '0'),

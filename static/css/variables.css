@@ -28,6 +28,16 @@
   --radius: 8px;
   --radius-lg: 12px;
   --radius-sm: 4px;
+  /* Elevation: surfaces are told apart by value + shadow, not by hairlines. */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.30);
+  --shadow-md: 0 6px 22px rgba(0, 0, 0, 0.34);
+  --shadow-lg: 0 20px 55px rgba(0, 0, 0, 0.45);
+  /* Ambient artwork tint. Written by animations.updateBackdrop(), which samples
+     the cover and desaturates it hard before storing it here — so the only
+     hue that ever reaches the UI comes from the music itself. Both start
+     inert; every glow in refresh.css reads them. */
+  --ambient-rgb: 255, 255, 255;
+  --ambient-a: 0;
   --sidebar-w: 260px;
   --queue-w: 320px;
   --player-h: 90px;
