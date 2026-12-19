@@ -5,7 +5,7 @@ cmd_status() {
   if systemctl status "$SERVICE" 2>/dev/null; then
     exit 0
   fi
-  if pgrep -f "uvicorn.*server:app" >/dev/null 2>&1; then
+  if pgrep -f "moidify-server" >/dev/null 2>&1; then
     echo -e "${GREEN}●${NC} Moidify is running"
     echo "   $(url)"
   else

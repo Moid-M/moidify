@@ -11,10 +11,10 @@ cmd_restart() {
       warn "Check logs: moidify logs"
     fi
   else
-    pkill -f "uvicorn.*server:app" 2>/dev/null || true
-    if [[ -f "$APP_DIR/server.py" ]]; then
+    pkill -f "moidify-server" 2>/dev/null || true
+    if [[ -x "$APP_DIR/moidify-server" ]]; then
       cd "$APP_DIR"
-      nohup "$APP_DIR/venv/bin/uvicorn" server:app --host "$SERVER_HOST" --port "$SERVER_PORT" > /tmp/moidify.log 2>&1 &
+      nohup "$APP_DIR/moidify-server" > /tmp/moidify.log 2>&1 &
       disown
       sleep 1
       ok "Moidify restarted → $(url)"

@@ -5,6 +5,21 @@
 > Findings that have since been addressed are collected in
 > [Resolution status](#resolution-status-phase-5) at the bottom.
 
+> **Note (Phase 7):** several findings below describe state that no longer
+> exists. Corrections:
+> - `src/services/lyrics.rs` compiles and is tested (`serde_yaml`/`lofty`
+>   resolved); the "compile blockers" (const `Mutex::new`, `TaggedFileExt`
+>   scope) were fixed in Phase 5.
+> - `duration` **is** now passed to LRCLIB (`src/routes/admin/library.rs`).
+> - The `updatePlayerUI` row-highlight finding was fixed in Phase 6
+>   (`static/js/player.js` matches `data-track-id`).
+> - `src/routes/lastfm.rs` **is** merged: `src/routes/mod.rs` declares and
+>   merges it (the "never merged" line below is wrong).
+> - `shared_fernet` was removed and `get_gain` reads ReplayGAIN via lofty,
+>   so the dead-code lines below no longer apply.
+> - The frontend findings were handled in Phases 6–6c (commits `baf98a5`,
+>   `f37eef8`, `29d37ce`); see `TODO.md`.
+
 ## Backend (Rust)
 
 - `src/routes/tracks.rs`: `list_albums` now groups by album name only; `list_album_tracks` ignores the artist filter. Watch for collisions when two unrelated artists share an album name.
@@ -67,7 +82,8 @@
 
 ### Architecture / dead code / unsafe
 - `src/lib.rs:20`, `src/routes/pages.rs:25`, `src/routes/streaming.rs:278`, `src/config.rs:33/188` — compile-time paths.
-- `src/routes/mod.rs:10`, `src/routes/lastfm.rs` — lastfm module never merged.
+- `src/routes/mod.rs:10`, `src/routes/lastfm.rs` — ~~lastfm module never
+  merged~~ **stale**: it is declared and merged (see Phase 7 note).
 - `src/auth/mod.rs:79-82` — `shared_fernet` unused.
 - `src/routes/tracks.rs:263-270` — `get_gain` TODO returns null.
 - `src/services/resources.rs:30,220`, `src/routes/admin/system.rs:146` — lock unwrap / NUL panics.

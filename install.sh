@@ -7,15 +7,16 @@ DATA_DIR="/var/lib/moidify"
 CONFIG_DIR="/etc/moidify"
 SERVICE_USER="moidify"
 SERVICE_FILE="/etc/systemd/system/moidify.service"
-PYTHON="python3"
 PORT=8000
 MAX_UPLOAD_SIZE_GB="2.5"
 REPO_URL="https://github.com/Moid-M/moidify"
 GIT_REPO_URL="${REPO_URL}.git"
+YT_DLP_URL="https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
 
 # ─── Parse flags ─────────────────────────────────────────────────────────────
 VERBOSE=false
 CLI_MUSIC_DIR=""
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -v|--verbose) VERBOSE=true; shift ;;
@@ -29,24 +30,24 @@ done
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'
 GREY='\033[90m'; BOLD='\033[1m'; DIM='\033[2m'; NC='\033[0m'
 
-TOTAL_STEPS=15
+TOTAL_STEPS=14
 CUR_STEP=0
 
 step() {
   CUR_STEP=$((CUR_STEP + 1))
   echo ""
-  echo -e "  ${BOLD}${CYAN}▶ [${CUR_STEP}/${TOTAL_STEPS}]${NC} ${BOLD}$1${NC}"
+  echo -e "  ${BOLD}${CYAN}> [${CUR_STEP}/${TOTAL_STEPS}]${NC} ${BOLD}$1${NC}"
 }
 
-info()  { echo -e "     ${CYAN}ℹ${NC} $1"; }
-ok()    { echo -e "     ${GREEN}✓${NC} $1"; }
-warn()  { echo -e "     ${YELLOW}⚠${NC} $1"; }
-err()   { echo -e "     ${RED}✗${NC} $1"; }
+info()  { echo -e "     ${CYAN}::${NC} $1"; }
+ok()    { echo -e "     ${GREEN}ok${NC}  $1"; }
+warn()  { echo -e "     ${YELLOW}!!${NC} $1"; }
+err()   { echo -e "     ${RED}xx${NC} $1"; }
 
 _spinner() {
-  local pid=$1 frames="⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏" i=0
+  local pid=$1 frames="|/-\\" i=0
   while kill -0 "$pid" 2>/dev/null; do
-    printf "\r\033[K     ${GREY}%s${NC}" "${frames:i++%10:1}"
+    printf "\r\033[K     ${GREY}%s${NC}" "${frames:i++%4:1}"
     sleep 0.1
   done
   printf "\r\033[K"
@@ -56,18 +57,18 @@ _spinner() {
 run_cmd() {
   local label="$1"; shift
   if $VERBOSE; then
-    echo -e "     ${CYAN}↻${NC} $label"
+    echo -e "     ${CYAN}..${NC} $label"
     "$@"
     return $?
   fi
-  printf "     ${GREY}…${NC} %s" "$label"
+  printf "     ${GREY}..${NC} %s" "$label"
   "$@" >/dev/null 2>&1 &
   local pid=$!
   _spinner "$pid"
   wait "$pid"
   local rc=$?
-  if [ "$rc" -eq 0 ]; then echo -e "${GREEN} ✓${NC} $label"
-  else echo -e "${RED} ✗${NC} $label"; fi
+  if [ "$rc" -eq 0 ]; then echo -e "${GREEN} ok${NC} $label"
+  else echo -e "${RED} xx${NC} $label"; fi
   return $rc
 }
 
@@ -93,7 +94,7 @@ _ask_choice() {
   local q="$1" allowed="$2" input=""
   while true; do
     if [[ -t 0 ]] || [[ -c /dev/tty ]]; then
-      { read -r -p "  ${BOLD}${YELLOW}➤${NC} $q ${DIM}(type one, then press Enter)${NC}: " input; } </dev/tty 2>/dev/null || input=""
+      { read -r -p "  ${BOLD}${YELLOW}>${NC} $q ${DIM}(type one, then press Enter)${NC}: " input; } </dev/tty 2>/dev/null || input=""
     else
       input=""
     fi
@@ -102,6 +103,15 @@ _ask_choice() {
     if [[ "$allowed" == *"$input"* ]]; then CHOICE="$input"; return 0; fi
     warn "Please answer with one of: ${allowed}."
   done
+}
+
+# Read a flat string/number value out of a JSON file without jq or python.
+_json_file_get() {
+  local key="$1" file="$2" def="${3:-}" v=""
+  v=$(sed -e 's/,[[:space:]]*$//' \
+      -e 's/.*"'"$key"'"[[:space:]]*:[[:space:]]*"\{0,1\}\([^",}]*\)"\{0,1\}.*/\1/p' \
+      "$file" 2>/dev/null | head -n 1)
+  printf '%s' "${v:-$def}"
 }
 
 cleanup() {
@@ -119,17 +129,17 @@ fi
 
 # ─── Banner ────────────────────────────────────────────────────────────────────
 echo ""
-echo -e "${CYAN}  ╔════════════════════════════════════════════════╗${NC}"
-echo -e "${CYAN}  ║${NC}             ${BOLD}🎵  MOIDIFY INSTALLER${NC}             ${CYAN}║${NC}"
-echo -e "${CYAN}  ╚════════════════════════════════════════════════╝${NC}"
+echo -e "${CYAN}  ============================================${NC}"
+echo -e "${CYAN}  ${NC}             ${BOLD}MOIDIFY INSTALLER${NC}             ${CYAN}${NC}"
+echo -e "${CYAN}  ============================================${NC}"
 echo -e "     ${DIM}Your music. Anywhere. No strings attached.${NC}"
 
 # ─── Trust preamble ────────────────────────────────────────────────────────────
 echo -e "  ${BOLD}This installer will:${NC}"
-echo -e "    ${DIM}•${NC} install system dependencies (python, ffmpeg, …)"
-echo -e "    ${DIM}•${NC} download Moidify into ${BOLD}${APP_DIR}${NC}"
-echo -e "    ${DIM}•${NC} create a '${SERVICE_USER}' service user + systemd service"
-echo -e "  ${DIM}Open source — review the code at ${REPO_URL}${NC}"
+echo -e "    ${DIM}-${NC} install build tools and runtime dependencies (gcc, ffmpeg, yt-dlp)"
+echo -e "    ${DIM}-${NC} download Moidify and compile the Rust server into ${BOLD}${APP_DIR}${NC}"
+echo -e "    ${DIM}-${NC} create a '${SERVICE_USER}' service user + systemd service"
+echo -e "  ${DIM}Open source - review the code at ${REPO_URL}${NC}"
 echo ""
 echo -e "  ${DIM}Install log: ${LOGFILE}${NC}"
 echo ""
@@ -142,23 +152,24 @@ if [[ $EUID -ne 0 ]]; then
   exit 1
 fi
 
-# Idempotency guard — don't silently clobber an existing install
+# Idempotency guard - don't silently clobber an existing install
 REINSTALL=false
 KEEP_CONFIG=false
-if [[ -d "$APP_DIR" && -f "$APP_DIR/server.py" ]]; then
-  echo -e "  ${YELLOW}⚠${NC} An existing Moidify installation was found at ${BOLD}$APP_DIR${NC}."
+if [[ -f "$APP_DIR/moidify-server" ]]; then
+  echo -e "  ${YELLOW}!!${NC} An existing Moidify installation was found at ${BOLD}$APP_DIR${NC}."
   if _ask_choice "Reinstall over it or cancel? [R]einstall / [C]ancel" "rc"; then
     case "$CHOICE" in
       r) info "Reinstalling over the existing installation."; REINSTALL=true ;;
       c) info "Aborting as requested."; exit 0 ;;
     esac
   else
-    info "Non-interactive run — defaulting to Cancel (no changes made)."
+    info "Non-interactive run - defaulting to Cancel (no changes made)."
     exit 0
   fi
 fi
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# Make sure a just-installed rustup toolchain is visible to every step below.
+export PATH="$HOME/.cargo/bin:$PATH"
 
 if ! _check_connectivity; then
   err "No internet connection detected."
@@ -186,14 +197,15 @@ ok "Running as root; package manager: ${PKG_MANAGER:-none detected}"
 # ─── Step 2: system dependencies ───────────────────────────────────────────────
 step "Installing system dependencies"
 case "$PKG_MANAGER" in
-  apt) PKG_LIST="python3 python3-pip python3-venv sqlite3 rsync git curl" ;;
-  dnf) PKG_LIST="python3 python3-pip python3-virtualenv sqlite rsync git curl" ;;
-  pacman) PKG_LIST="python python-pip python-virtualenv sqlite rsync git curl" ;;
-  zypper) PKG_LIST="python3 python3-pip python3-virtualenv sqlite3 rsync git curl" ;;
-  apk) PKG_LIST="python3 py3-pip py3-virtualenv sqlite rsync git curl" ;;
+  apt)    PKG_LIST="build-essential curl git rsync ca-certificates" ;;
+  dnf)    PKG_LIST="gcc make curl git rsync ca-certificates" ;;
+  pacman) PKG_LIST="base-devel curl git rsync ca-certificates" ;;
+  zypper) PKG_LIST="gcc make curl git rsync ca-certificates" ;;
+  apk)    PKG_LIST="build-base curl git rsync ca-certificates" ;;
+  *)      PKG_LIST="" ;;
 esac
 
-if [[ -n "$PKG_MANAGER" ]]; then
+if [[ -n "$PKG_MANAGER" && -n "$PKG_LIST" ]]; then
   if [[ "$PKG_MANAGER" == "apt" ]]; then
     run_cmd "Updating package lists" apt update -qq
   fi
@@ -204,10 +216,31 @@ if [[ -n "$PKG_MANAGER" ]]; then
     exit 1
   fi
 else
-  warn "No supported package manager found; assuming dependencies are already present."
+  warn "No supported package manager found; assuming build tools are already present."
 fi
 
-# ─── Step 3: service user ──────────────────────────────────────────────────────
+# ─── Step 3: Rust toolchain ────────────────────────────────────────────────────
+step "Checking Rust toolchain"
+if ! command -v cargo &>/dev/null; then
+  info "cargo not found - installing rustup (minimal profile)"
+  if ! run_cmd "Installing Rust" \
+      bash -c 'curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable'; then
+    err "Rust installation failed. Install it manually: https://rustup.rs"
+    exit 1
+  fi
+fi
+# rustup installs into ~/.cargo; root's shell has no cargo env by default.
+if ! command -v cargo &>/dev/null && [[ -f "$HOME/.cargo/env" ]]; then
+  # shellcheck disable=SC1091
+  source "$HOME/.cargo/env"
+fi
+if ! command -v cargo &>/dev/null; then
+  err "cargo still not on PATH after installing rustup."
+  exit 1
+fi
+ok "$(cargo --version)"
+
+# ─── Step 4: service user ──────────────────────────────────────────────────────
 step "Creating service user"
 if id "$SERVICE_USER" &>/dev/null; then
   info "User $SERVICE_USER already exists."
@@ -216,9 +249,9 @@ else
   ok "Created system user: $SERVICE_USER"
 fi
 
-# ─── Step 4: directories ───────────────────────────────────────────────────────
+# ─── Step 5: directories ───────────────────────────────────────────────────────
 step "Preparing directories"
-install -d -o "$SERVICE_USER" -g "$SERVICE_USER" "$APP_DIR" "$DATA_DIR" "$DATA_DIR/music" "$DATA_DIR/covers"
+install -d -o "$SERVICE_USER" -g "$SERVICE_USER" "$APP_DIR" "$DATA_DIR" "$DATA_DIR/covers"
 install -d -o root -g root "$CONFIG_DIR"
 ok "Directories ready."
 
@@ -229,143 +262,104 @@ else
   chown "$SERVICE_USER":"$SERVICE_USER" "$MUSIC_DIR_INPUT"
 fi
 
-# ─── Step 5: application files ──────────────────────────────────────────────────
-step "Fetching application files"
-if [[ -f "$SCRIPT_DIR/server.py" ]]; then
-  info "Using local source files from $SCRIPT_DIR"
-  VERSION=$(cat "$SCRIPT_DIR/version.txt" 2>/dev/null || echo "?")
-  if command -v rsync &>/dev/null; then
-    run_cmd "Copying files (rsync)" rsync -a --delete \
-      --exclude='install.sh' --exclude='__pycache__' --exclude='*.pyc' --exclude='.git' \
-      --exclude='venv' --exclude='music' --exclude='data' --exclude='covers' \
-      "$SCRIPT_DIR/" "$APP_DIR/"
-  else
-    run_cmd "Copying files (cp)" cp -r "$SCRIPT_DIR"/* "$APP_DIR/"
-  fi
-  chown -R "$SERVICE_USER":"$SERVICE_USER" "$APP_DIR"
-  ok "Application files copied to $APP_DIR"
-else
-  TMPDIR=$(mktemp -d)
+# ─── Step 6: application sources ───────────────────────────────────────────────
+step "Fetching application sources"
+TMPDIR=$(mktemp -d)
+VERSION=""
 
+if [[ -f "$SCRIPT_DIR/Cargo.toml" ]]; then
+  info "Using local source files from $SCRIPT_DIR"
+  if command -v rsync &>/dev/null; then
+    run_cmd "Copying sources (rsync)" rsync -a \
+      --exclude='target' --exclude='.git' --exclude='venv' --exclude='music' \
+      --exclude='data' --exclude='covers' --exclude='*.log' \
+      "$SCRIPT_DIR/" "$TMPDIR/"
+  else
+    run_cmd "Copying sources (cp)" bash -c "cp -r '$SCRIPT_DIR'/. '$TMPDIR'/ && rm -rf '$TMPDIR/target' '$TMPDIR/.git'"
+  fi
+else
   if ! _check_connectivity; then
-    err "Cannot reach GitHub — check your internet connection and try again."
+    err "Cannot reach GitHub - check your internet connection and try again."
     exit 1
   fi
   info "Source: ${BOLD}${REPO_URL}${NC}  (branch: ${BOLD}main${NC})"
 
-  ARCHIVE="$TMPDIR/moidify.tar.gz"
   FETCHED=false
 
   # Preferred: shallow git clone (shows progress)
   if command -v git &>/dev/null; then
-    printf "     ${GREY}↓${NC} Cloning repository (shallow)…\n"
+    printf "     ${GREY}..${NC} Cloning repository (shallow)...\n"
     if git clone --depth 1 --progress "$GIT_REPO_URL" "$TMPDIR/repo" 2>&1 | cat; then
-      if [[ -f "$TMPDIR/repo/server.py" ]]; then
-        VERSION=$(cat "$TMPDIR/repo/version.txt" 2>/dev/null || echo "?")
+      if [[ -f "$TMPDIR/repo/Cargo.toml" ]]; then
         rm -rf "$TMPDIR/repo/.git"
         cp -r "$TMPDIR/repo"/* "$TMPDIR/" 2>/dev/null || true
         rm -rf "$TMPDIR/repo"
         FETCHED=true
-        ok "Repository cloned (v$VERSION)"
+        ok "Repository cloned"
       fi
     else
-      warn "Git clone failed — falling back to release archive."
+      warn "Git clone failed - falling back to release archive."
     fi
   fi
 
-  # Fallback: download release tarball with a real progress bar
+  # Fallback: download release tarball
   if [[ "$FETCHED" != "true" ]]; then
-    printf "     ${GREY}↓${NC} Downloading release archive…\n"
+    printf "     ${GREY}..${NC} Downloading source archive...\n"
+    ARCHIVE="$TMPDIR/moidify.tar.gz"
     if curl -fL# -o "$ARCHIVE" "${REPO_URL}/archive/refs/heads/main.tar.gz" 2>&1; then
-      SIZE=$(du -h "$ARCHIVE" 2>/dev/null | cut -f1)
-      printf "     ${GREEN}✓${NC} Downloaded archive (%s)\n" "${SIZE:-?}"
       if tar -xzf "$ARCHIVE" -C "$TMPDIR" --strip-components=1 2>/dev/null; then
-        VERSION=$(cat "$TMPDIR/version.txt" 2>/dev/null || echo "?")
+        rm -f "$ARCHIVE"
         FETCHED=true
       fi
     elif command -v wget &>/dev/null; then
       wget -q --show-progress -O "$ARCHIVE" "${REPO_URL}/archive/refs/heads/main.tar.gz" 2>&1
       if tar -xzf "$ARCHIVE" -C "$TMPDIR" --strip-components=1 2>/dev/null; then
-        VERSION=$(cat "$TMPDIR/version.txt" 2>/dev/null || echo "?")
+        rm -f "$ARCHIVE"
         FETCHED=true
       fi
     fi
   fi
 
-  if [[ "$FETCHED" != "true" || ! -f "$TMPDIR/server.py" ]]; then
+  if [[ "$FETCHED" != "true" || ! -f "$TMPDIR/Cargo.toml" ]]; then
     err "Failed to download Moidify source."
     exit 1
   fi
-
-  rm -rf "$TMPDIR/install.sh" "$TMPDIR/__pycache__" "$TMPDIR/music" \
-         "$TMPDIR/data" "$TMPDIR/covers" "$TMPDIR/.git" 2>/dev/null || true
-  find "$TMPDIR" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
-  find "$TMPDIR" -name '*.pyc' -delete 2>/dev/null || true
-
-  if command -v rsync &>/dev/null; then
-    run_cmd "Copying files (rsync)" rsync -a --delete "$TMPDIR/" "$APP_DIR/"
-  else
-    run_cmd "Copying files (cp)" cp -r "$TMPDIR"/* "$APP_DIR/"
-  fi
-  chown -R "$SERVICE_USER":"$SERVICE_USER" "$APP_DIR"
-  ok "Application files copied to $APP_DIR (v$VERSION)"
 fi
 
-# ─── Step 6: CLI ───────────────────────────────────────────────────────────────
-step "Installing command-line interface"
-if ! run_cmd "Installing CLI" install -m 755 "$APP_DIR/moidify" /usr/local/bin/moidify; then
-  warn "Could not install CLI to /usr/local/bin/moidify"
-  warn "Run manually: sudo install -m 755 $APP_DIR/moidify /usr/local/bin/moidify"
-fi
-
-# ─── Step 7: virtual environment ───────────────────────────────────────────────
-step "Creating Python virtual environment"
-if ! command -v "$PYTHON" &>/dev/null; then
-  err "python3 not found after installing system dependencies."
+if [[ ! -f "$TMPDIR/Cargo.toml" ]]; then
+  err "No Cargo.toml in the fetched sources - aborting, nothing changed."
   exit 1
 fi
-if ! "$PYTHON" -c "import sys; sys.exit(0 if sys.version_info>=(3,9) else 1)"; then
-  err "Python 3.9 or newer is required to run Moidify."
-  exit 1
-fi
-ok "Python $(python3 -c 'import sys;print("%d.%d"%sys.version_info[:2])') detected."
-if ! run_cmd "Creating virtual environment" "$PYTHON" -m venv "$APP_DIR/venv"; then
-  err "Failed to create virtual environment. Ensure python3-venv is installed."
-  exit 1
-fi
-chown -R "$SERVICE_USER":"$SERVICE_USER" "$APP_DIR/venv"
+VERSION=$(cat "$TMPDIR/version.txt" 2>/dev/null || echo "unknown")
+ok "Sources ready (v$VERSION)"
 
-# ─── Step 8: Python dependencies (resilient) ───────────────────────────────────
-step "Installing Python dependencies"
-install_ok=false
-for attempt in 1 2 3; do
-  if run_cmd "Installing Python dependencies (attempt $attempt/3)" \
-        "$APP_DIR/venv/bin/pip" install --no-cache-dir --default-timeout=120 --retries=10 -r "$APP_DIR/requirements.txt"; then
-    install_ok=true
-    break
-  fi
-  warn "Dependency install failed (attempt $attempt/3) — retrying in 3s…"
-  sleep 3
-done
-if $install_ok; then
-  ok "Python dependencies installed."
+# ─── Step 7: build ─────────────────────────────────────────────────────────────
+step "Building the Rust server (release)"
+if run_cmd "Compiling moidify-server" \
+    bash -c "cd '$TMPDIR' && cargo build --release --locked"; then
+  ok "Build finished."
 else
-  err "Dependency install failed — this is usually a network or DNS issue."
+  err "Build failed. Re-run with --verbose to see the compiler output."
   err "A full log was written to ${LOGFILE}."
-  err "Re-run the installer; it is safe to run again."
   exit 1
 fi
 
-# ─── Step 9: yt-dlp ────────────────────────────────────────────────────────────
-step "Installing yt-dlp (URL imports)"
-mkdir -p "$APP_DIR/extra-pkgs"
-if ! run_cmd "Installing yt-dlp" "$PYTHON" -m pip install --target="$APP_DIR/extra-pkgs" --upgrade --no-cache-dir yt-dlp; then
-  warn "yt-dlp install failed — URL imports will be unavailable."
-  warn "Install later with: pip install yt-dlp"
-fi
-chown -R "$SERVICE_USER":"$SERVICE_USER" "$APP_DIR/extra-pkgs" 2>/dev/null || true
+# ─── Step 8: install files ─────────────────────────────────────────────────────
+step "Installing application files"
+run_cmd "Installing binary" \
+  install -m 755 "$TMPDIR/target/release/moidify-server" "$APP_DIR/moidify-server"
+run_cmd "Installing frontend" bash -c "rm -rf '$APP_DIR/static' && cp -r '$TMPDIR/static' '$APP_DIR/static'"
+[[ -f "$TMPDIR/version.txt" ]] && cp "$TMPDIR/version.txt" "$APP_DIR/version.txt"
+# CLI + its per-command scripts (the wrapper looks in /opt/moidify/moidify-commands)
+run_cmd "Installing CLI" install -m 755 "$TMPDIR/moidify" /usr/local/bin/moidify
+run_cmd "Installing CLI commands" bash -c "rm -rf '$APP_DIR/moidify-commands' && cp -r '$TMPDIR/moidify-commands' '$APP_DIR/moidify-commands'"
+# `moidify update` / `moidify uninstall` exec these from /opt/moidify
+run_cmd "Installing update script" install -m 755 "$TMPDIR/update.sh" "$APP_DIR/update.sh"
+run_cmd "Installing uninstall script" install -m 755 "$TMPDIR/uninstall.sh" "$APP_DIR/uninstall.sh"
+chown -R "$SERVICE_USER":"$SERVICE_USER" "$APP_DIR" 2>/dev/null || true
+ok "Application installed to $APP_DIR (v$VERSION)"
 
-# ─── Step 10: ffmpeg ───────────────────────────────────────────────────────────
+# ─── Step 9: ffmpeg ────────────────────────────────────────────────────────────
 step "Installing ffmpeg (transcoding)"
 if ! command -v ffmpeg &>/dev/null && [[ -n "$PKG_MANAGER" ]]; then
   case "$PKG_MANAGER" in
@@ -376,7 +370,35 @@ if ! command -v ffmpeg &>/dev/null && [[ -n "$PKG_MANAGER" ]]; then
     apk)    run_cmd "Installing ffmpeg" bash -c "apk add ffmpeg" || warn "ffmpeg install skipped" ;;
   esac
 else
-  info "ffmpeg already present or no package manager — skipping."
+  info "ffmpeg already present or no package manager - skipping."
+fi
+if command -v ffmpeg &>/dev/null; then
+  ok "ffmpeg: $(ffmpeg -version 2>/dev/null | head -n 1 | awk '{print $3}')"
+else
+  warn "ffmpeg missing - transcoded stream qualities will serve the original file."
+fi
+
+# ─── Step 10: yt-dlp ───────────────────────────────────────────────────────────
+step "Installing yt-dlp (URL imports)"
+if command -v yt-dlp &>/dev/null; then
+  info "yt-dlp already present ($(yt-dlp --version 2>/dev/null | head -n 1)) - skipping."
+else
+  # Prefer the distro package, fall back to the official standalone binary.
+  INSTALLED=false
+  if [[ -n "$PKG_MANAGER" ]]; then
+    case "$PKG_MANAGER" in
+      apt)    run_cmd "Installing yt-dlp (apt)" bash -c "DEBIAN_FRONTEND=noninteractive apt install -y yt-dlp" && INSTALLED=true ;;
+      dnf)    run_cmd "Installing yt-dlp (dnf)" bash -c "dnf install -y yt-dlp" && INSTALLED=true ;;
+      pacman) run_cmd "Installing yt-dlp (pacman)" bash -c "pacman -S --noconfirm yt-dlp" && INSTALLED=true ;;
+      zypper) run_cmd "Installing yt-dlp (zypper)" bash -c "zypper install -y yt-dlp" && INSTALLED=true ;;
+      apk)    run_cmd "Installing yt-dlp (apk)" bash -c "apk add yt-dlp" && INSTALLED=true ;;
+    esac
+  fi
+  if ! $INSTALLED; then
+    run_cmd "Installing yt-dlp (standalone binary)" \
+      bash -c "curl -fL --retry 3 -o /usr/local/bin/yt-dlp '$YT_DLP_URL' && chmod 755 /usr/local/bin/yt-dlp" \
+      || warn "yt-dlp install failed - URL imports will be unavailable."
+  fi
 fi
 
 # ─── Step 11: configuration ────────────────────────────────────────────────────
@@ -396,15 +418,14 @@ fi
 
 if $KEEP_CONFIG && [[ -f "$CONFIG_DIR/config.json" ]]; then
   info "Keeping existing config at $CONFIG_DIR/config.json"
-  CFG_PORT=$(python3 -c "import json; print(json.load(open('$CONFIG_DIR/config.json')).get('port', $PORT))" 2>/dev/null || echo "$PORT")
-  PORT="$CFG_PORT"
-  CFG_MUSIC=$(python3 -c "import json; print(json.load(open('$CONFIG_DIR/config.json')).get('music_dir', ''))" 2>/dev/null || true)
+  PORT=$(_json_file_get port "$CONFIG_DIR/config.json" 8000)
+  CFG_MUSIC=$(_json_file_get music_dir "$CONFIG_DIR/config.json" "")
   if [[ -n "$CFG_MUSIC" ]]; then
     MUSIC_DIR_INPUT="$CFG_MUSIC"
     install -d -o "$SERVICE_USER" -g "$SERVICE_USER" "$MUSIC_DIR_INPUT" 2>/dev/null || true
   fi
 else
-  MAX_UPLOAD_SIZE_BYTES=$(python3 -c "print(int(float('$MAX_UPLOAD_SIZE_GB') * 1024 * 1024 * 1024))")
+  MAX_UPLOAD_SIZE_BYTES=$(awk -v g="$MAX_UPLOAD_SIZE_GB" 'BEGIN { printf "%d", g * 1024 * 1024 * 1024 }')
   cat > "$CONFIG_DIR/config.json" <<CONF
 {
   "music_dir": "$MUSIC_DIR_INPUT",
@@ -416,49 +437,41 @@ else
 CONF
   ok "Configuration written to $CONFIG_DIR/config.json"
 fi
+chown -R root:"$SERVICE_USER" "$CONFIG_DIR" 2>/dev/null || true
+chmod 750 "$CONFIG_DIR/config.json" 2>/dev/null || true
 
-# ─── Step 12: database ─────────────────────────────────────────────────────────
-step "Initializing database"
-if "$APP_DIR/venv/bin/python" -c "
-import sys; sys.path.insert(0, '$APP_DIR')
-from database import init_db; init_db()
-" 2>&1; then
-  ok "Database initialized."
-else
-  warn "Database init had issues (may be fine on first start)"
-fi
-chown "$SERVICE_USER":"$SERVICE_USER" "$DATA_DIR/music.db" 2>/dev/null || true
-
-# ─── Step 13: systemd ──────────────────────────────────────────────────────────
+# ─── Step 12: systemd ──────────────────────────────────────────────────────────
 step "Installing systemd service"
-sed "s/--port 8000/--port $PORT/" "$APP_DIR/moidify.service" > "$SERVICE_FILE"
+# The unit points at the binary and sets MOIDIFY_BASE_DIR; the port comes from
+# config.json, so a custom port needs no unit rewrite.
+install -m 644 "$TMPDIR/moidify.service" "$SERVICE_FILE"
 systemctl daemon-reload
-ok "Systemd service installed on port $PORT."
+ok "Systemd service installed (port $PORT)."
 
-# ─── Step 14: firewall ─────────────────────────────────────────────────────────
+# ─── Step 13: firewall ─────────────────────────────────────────────────────────
 step "Configuring firewall"
 FW_TOOL=""
 if command -v ufw &>/dev/null; then FW_TOOL="ufw";
 elif command -v firewall-cmd &>/dev/null; then FW_TOOL="firewalld"; fi
 
 if [[ -z "$FW_TOOL" ]]; then
-  info "No supported firewall tool (ufw/firewalld) found — skipping."
+  info "No supported firewall tool (ufw/firewalld) found - skipping."
   info "If this host is behind another firewall, open port $PORT manually."
 elif _confirm "Open port $PORT in the firewall ($FW_TOOL)? [Y/n]"; then
   if [[ "$FW_TOOL" == "ufw" ]]; then
     if ! run_cmd "Opening port $PORT (ufw)" ufw allow "$PORT"/tcp; then
-      warn "Could not open firewall port — open $PORT manually if needed."
+      warn "Could not open firewall port - open $PORT manually if needed."
     fi
   else
     if ! run_cmd "Opening port $PORT (firewalld)" bash -c "firewall-cmd --add-port=$PORT/tcp --permanent && firewall-cmd --reload"; then
-      warn "Could not open firewall port — open $PORT manually if needed."
+      warn "Could not open firewall port - open $PORT manually if needed."
     fi
   fi
 else
-  info "Skipping firewall changes — open port $PORT manually if needed."
+  info "Skipping firewall changes - open port $PORT manually if needed."
 fi
 
-# ─── Step 15: start ────────────────────────────────────────────────────────────
+# ─── Step 14: start ────────────────────────────────────────────────────────────
 step "Starting Moidify"
 systemctl enable moidify.service
 systemctl restart moidify.service
@@ -473,9 +486,9 @@ fi
 # ─── Summary ───────────────────────────────────────────────────────────────────
 IP=$(ip route get 1 2>/dev/null | awk '{print $7}' || hostname -I 2>/dev/null | awk '{print $1}' || echo "localhost")
 echo ""
-echo -e "${GREEN}  ╔════════════════════════════════════════════════╗${NC}"
-echo -e "${GREEN}  ║${NC}            ${BOLD}✓  Installation complete${NC}            ${GREEN}║${NC}"
-echo -e "${GREEN}  ╚════════════════════════════════════════════════╝${NC}"
+echo -e "${GREEN}  ============================================${NC}"
+echo -e "${GREEN}  ${NC}        ${BOLD}Installation complete${NC}          ${GREEN}${NC}"
+echo -e "${GREEN}  ============================================${NC}"
 echo ""
 echo -e "     ${BOLD}Moidify v${VERSION}${NC} is running at:"
 echo -e "        ${CYAN}http://${IP}:${PORT}${NC}"

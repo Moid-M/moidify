@@ -1,20 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; NC='\033[0m'
+GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; NC='\033[0m'
 info()  { echo -e "${CYAN}::${NC} $1"; }
 ok()    { echo -e "${GREEN}ok${NC}  $1"; }
 warn()  { echo -e "${YELLOW}!!${NC} $1"; }
 
 if [[ $EUID -ne 0 ]]; then
-  echo -e "${RED}!!${NC} This must be run as root (sudo)."
+  echo -e "${YELLOW}!!${NC} This must be run as root (sudo)."
   exit 1
 fi
 
 echo ""
-echo -e "${YELLOW}╔══════════════════════════════════════════╗${NC}"
-echo -e "${YELLOW}║       Moidify Uninstaller                ║${NC}"
-echo -e "${YELLOW}╚══════════════════════════════════════════╝${NC}"
+echo -e "  Moidify Uninstaller"
 echo ""
 
 read -r -p "This will remove Moidify and ALL data. Continue? [y/N] " CONFIRM
@@ -44,6 +42,9 @@ if [[ -d /etc/moidify ]]; then
   rm -rf /etc/moidify
   ok "Removed /etc/moidify"
 fi
+
+# Remove CLI wrapper
+rm -f /usr/local/bin/moidify
 
 # Remove system user
 if id moidify &>/dev/null; then
@@ -75,14 +76,14 @@ if command -v ffmpeg &>/dev/null; then
     elif command -v apk &>/dev/null; then
       apk del ffmpeg 2>/dev/null && ok "ffmpeg removed." || warn "Could not remove ffmpeg"
     else
-      warn "Unknown package manager — remove ffmpeg manually"
+      warn "Unknown package manager - remove ffmpeg manually"
     fi
   fi
 fi
 
 echo ""
-ok "${GREEN}Moidify has been uninstalled.${NC}"
+echo -e "  Moidify has been uninstalled."
 echo ""
-echo -e "  ${YELLOW}To remove system dependencies (python3, pip, sqlite3, git, curl, rsync):${NC}"
-echo -e "  These may be used by other software — review before removing."
+echo -e "  ${YELLOW}To remove system dependencies (ffmpeg, git, curl, rsync, gcc):${NC}"
+echo -e "  These may be used by other software - review before removing."
 echo -e "  Check what depends on them first with: apt depends <package>"

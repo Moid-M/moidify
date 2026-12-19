@@ -10,7 +10,6 @@ venv/
 *.db-journal
 *.db-wal
 *.db-shm
-start.sh
 /tmp/
 .idea/
 .vscode/

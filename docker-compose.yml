@@ -15,8 +15,8 @@ services:
       - MOIDIFY_DB_PATH=/app/data/music.db
       - MOIDIFY_PORT=8000
     healthcheck:
-      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/home')"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/home"]
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 10s
+      start_period: 15s

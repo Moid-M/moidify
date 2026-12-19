@@ -1,11 +1,27 @@
+# Build output — the single biggest thing to keep out of the build context.
+target/
+/tmp/
+
+# Python-era leftovers (legacy implementation still in the tree).
 .venv
 venv
 __pycache__
 *.pyc
 *.pyo
+extra-pkgs
+
+# VCS / CI / docs
 .git
 .gitignore
 .gitattributes
+.github/
+CODE_REVIEW.md
+RECOMMENDATIONS.md
+HANDOFF.md
+RUST_REWRITE_PLAN.md
+README.md
+
+# Runtime data and assets that are mounted or irrelevant to the image.
 music/
 data/
 covers/
@@ -14,10 +30,11 @@ covers/
 *.db-wal
 *.db-shm
 screenshots/
-README.md
+*.log
+
+# Install/ops scripts — the image is not installed with them.
 moidify.service
 install.sh
 uninstall.sh
 update.sh
 start.sh
-/tmp/

@@ -37,7 +37,7 @@ cmd_download() {
     read -r -s -p "  Admin password: " ADMIN_PASS </dev/tty
     echo ""
     LOGIN=$(curl -s http://localhost:${SERVER_PORT}/api/auth/login -X POST -H 'Content-Type: application/json' -d "{\"username\":\"$ADMIN_USER\",\"password\":\"$ADMIN_PASS\"}" 2>/dev/null)
-    TOKEN=$(echo "$LOGIN" | python3 -c "import sys,json; print(json.load(sys.stdin).get('token',''))" 2>/dev/null || echo "")
+    TOKEN=$(printf '%s' "$LOGIN" | json_get token)
     if [[ -z "$TOKEN" ]]; then
       err "Login failed. Check your credentials."
       exit 1
@@ -48,7 +48,7 @@ cmd_download() {
   fi
   info "Submitting download: $URL (format: $DOWNLOAD_FMT)"
   JOB=$(curl -s http://localhost:${SERVER_PORT}/api/admin/import-url -X POST -H 'Content-Type: application/json' -H "token: $TOKEN" -d "{\"url\":\"$URL\",\"format\":\"$DOWNLOAD_FMT\"}" 2>/dev/null)
-  JOB_ID=$(echo "$JOB" | python3 -c "import sys,json; print(json.load(sys.stdin).get('job_id',''))" 2>/dev/null || echo "")
+  JOB_ID=$(printf '%s' "$JOB" | json_get job_id)
   if [[ -z "$JOB_ID" ]]; then
     err "Failed to submit download. Response: $JOB"
     rm -f "$TOKEN_FILE"
@@ -58,11 +58,11 @@ cmd_download() {
   # Poll for progress
   while true; do
     STATUS=$(curl -s http://localhost:${SERVER_PORT}/api/admin/import-status/${JOB_ID} -H "token: $TOKEN" 2>/dev/null)
-    STATE=$(echo "$STATUS" | python3 -c "import sys,json; print(json.load(sys.stdin).get('status',''))" 2>/dev/null || echo "")
-    PROGRESS=$(echo "$STATUS" | python3 -c "import sys,json; print(json.load(sys.stdin).get('progress',0))" 2>/dev/null || echo "0")
-    ERROR=$(echo "$STATUS" | python3 -c "import sys,json; print(json.load(sys.stdin).get('error',''))" 2>/dev/null || echo "")
+    STATE=$(printf '%s' "$STATUS" | json_get status)
+    PROGRESS=$(printf '%s' "$STATUS" | json_get progress 0)
+    ERROR=$(printf '%s' "$STATUS" | json_get error)
     if [[ "$STATE" == "done" ]]; then
-      TITLE=$(echo "$STATUS" | python3 -c "import sys,json; print(json.load(sys.stdin).get('title','Unknown'))" 2>/dev/null || echo "Unknown")
+      TITLE=$(printf '%s' "$STATUS" | json_get title "Unknown")
       ok "Download complete: $TITLE"
       break
     elif [[ "$STATE" == "error" ]]; then

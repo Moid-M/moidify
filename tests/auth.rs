@@ -570,3 +570,75 @@ async fn no_admin_autopromote_on_init() {
         .unwrap();
     assert_eq!(is_admin, 0, "init must not auto-promote user 'admin'");
 }
+
+// ─── reset-password subcommand (Phase 7) ─────────────────────────────────────
+
+#[tokio::test]
+async fn reset_admin_password_updates_hash_and_subsonic_copy() {
+    let t = test_app().await;
+    let app = t.router();
+    setup_admin(app).await;
+
+    // Lock the account first: the reset must clear the lockout too.
+    sqlx::query(
+        "UPDATE users SET failed_attempts = 5, locked_until = 9999999999 \
+         WHERE username = 'admin'",
+    )
+    .execute(&t.pool)
+    .await
+    .unwrap();
+
+    let username = moidify::cli::reset_admin_password(&t.pool, &t.state.fernet, "FreshPass42")
+        .await
+        .expect("reset");
+    assert_eq!(username, "admin");
+
+    let (hash, salt, enc, attempts, locked): (String, String, Option<String>, i64, Option<i64>) =
+        sqlx::query_as(
+            "SELECT password_hash, salt, password_encrypted, failed_attempts, locked_until \
+             FROM users WHERE username = 'admin'",
+        )
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(attempts, 0, "lockout counter must be cleared");
+    assert!(locked.is_none(), "lockout expiry must be cleared");
+    assert_eq!(
+        hash,
+        moidify::auth::password::hash_password("FreshPass42", &salt)
+    );
+
+    // Subsonic token auth compares against this Fernet copy.
+    let enc = enc.expect("password_encrypted must be written");
+    let plain = t.state.fernet.decrypt(enc.as_bytes()).expect("decrypt");
+    assert_eq!(plain, b"FreshPass42");
+
+    // Old password stops working, new one works.
+    let (status, _) = post_json(
+        app,
+        "/api/auth/login",
+        r#"{"username":"admin","password":"TestPass123!"}"#,
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::UNAUTHORIZED,
+        "old password must be dead"
+    );
+    let (status, json) = post_json(
+        app,
+        "/api/auth/login",
+        r#"{"username":"admin","password":"FreshPass42"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "new password must work: {json}");
+}
+
+#[tokio::test]
+async fn reset_admin_password_rejects_short_password() {
+    let t = test_app().await;
+    let err = moidify::cli::reset_admin_password(&t.pool, &t.state.fernet, "short")
+        .await
+        .unwrap_err();
+    assert!(matches!(err, moidify::error::AppError::BadRequest(_)));
+}

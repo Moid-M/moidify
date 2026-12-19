@@ -1,6 +1,7 @@
 //! Moidify library crate — shared by the `moidify-server` binary and tests.
 
 pub mod auth;
+pub mod cli;
 pub mod config;
 pub mod db;
 pub mod error;

@@ -12,6 +12,31 @@ async fn main() -> anyhow::Result<()> {
         )
         .init();
 
+    // Subcommands share the binary so the shell wrappers don't need Python
+    // (see src/cli.rs). No argument means "serve", as before.
+    let mut args = std::env::args().skip(1);
+    match args.next().as_deref() {
+        None | Some("serve") => serve().await,
+        Some("reset-password") => {
+            let username = moidify::cli::run_reset_password_from_stdin().await?;
+            println!("Updated password for admin user \"{username}\".");
+            Ok(())
+        }
+        Some("help") | Some("--help") | Some("-h") => {
+            println!(
+                "moidify-server [serve]                 start the HTTP server (default)\n\
+                 moidify-server reset-password          read a new admin password from stdin\n\
+                 moidify-server help                    show this help"
+            );
+            Ok(())
+        }
+        Some(other) => {
+            anyhow::bail!("unknown command `{other}` - run `moidify-server help` for the list")
+        }
+    }
+}
+
+async fn serve() -> anyhow::Result<()> {
     let config = Arc::new(Config::load());
     config.ensure_dirs()?;
 

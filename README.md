@@ -1,32 +1,32 @@
 <div align="center">
   <br>
   <img src="static/logo.png" width="80" alt="Moidify">
-  <h1 align="center">🎵 Moidify</h1>
+  <h1 align="center">Moidify</h1>
   <p align="center">
     <strong>Your music. Anywhere. No strings attached.</strong>
     <br>
-    A self-hosted music server that streams your collection to any browser.
+    A self-hosted music server, written in Rust, that streams your collection to any browser.
     <br>
-    Drop files. Listen instantly. No accounts required. No algorithms. No ads.
+    Drop files. Listen instantly. No algorithms. No ads.
     <br>
-    <strong>🔒 No telemetry. No tracking. Everything stays yours.</strong>
+    <strong>No telemetry. No tracking. Everything stays on your server.</strong>
   </p>
   <p align="center">
-    <a href="#-quick-install">🚀 Quick Install</a>
+    <a href="#installation">Installation</a>
     ·
-    <a href="#-features">✨ Features</a>
+    <a href="#features">Features</a>
     ·
-    <a href="#-commands">⚙️ Commands</a>
+    <a href="#commands">Commands</a>
     ·
-    <a href="#-configuration">🔧 Configuration</a>
+    <a href="#configuration">Configuration</a>
     ·
-    <a href="#-development">🛠️ Development</a>
+    <a href="#development">Development</a>
   </p>
   <p align="center">
-    <img src="https://img.shields.io/badge/python-3.9%2B-blue?style=flat-square&logo=python">
+    <img src="https://img.shields.io/badge/rust-stable-orange?style=flat-square&logo=rust">
+    <img src="https://img.shields.io/badge/version-3.0.0-blue?style=flat-square">
     <img src="https://img.shields.io/badge/license-MIT-green?style=flat-square">
-    <img src="https://img.shields.io/badge/version-2.0-gray?style=flat-square">
-    <img src="https://img.shields.io/badge/status-stable-brightgreen?style=flat-square">
+    <img src="https://img.shields.io/badge/platform-linux-lightgrey?style=flat-square">
   </p>
   <br>
 </div>
@@ -39,106 +39,112 @@
 
 ---
 
-## ✨ Features
+## Features
 
 <table>
 <tr>
 <td width="50%">
 
-**🎧 Streaming** — MP3, FLAC, OGG, M4A, WAV — everything just works
+**Streaming** - MP3, FLAC, OGG, M4A, WAV out of the box (the scanner also picks up AAC, WMA and Opus files)
 
-**🪟 Pop-out Mini Player** — detach playback into a separate always-on-top window (desktop only; mobile uses the persistent bottom bar)
+**On-the-fly transcoding** - serve reduced-quality streams via ffmpeg; see the table below for the exact tiers
 
-**📂 Browse by Album / Artist / Genre** — grid or list view with cover art
+**Pop-out mini player** - detach playback into a separate small window (desktop; mobile uses the persistent player bar)
 
-**📝 Playlists** — create, pin, reorder by drag-and-drop
+**Browse by album / artist / genre** - grid and list views with cover art
 
-**🎛️ 10-Band Equalizer** — presets included (Rock, Jazz, Dance, Classical…)
+**Playlists** - create, pin to the sidebar, organize into folders, reorder by drag-and-drop, export and import; favorites included
 
-**📜 Lyrics** — auto-fetched from LRCLIB, companion `.lrc` file support, synced scrolling; upload lyrics per-track from the admin panel, batch-download all missing lyrics at once
+**Shareable links** - generate a public link for a playlist or album (`/s/<token>`, `/a/<token>`) that anyone can open and listen to without an account
 
-**🪟 Liquid Glass Theme** — frosted glass blur effects on the player bar, modals, overlays, context menus, and hover states. Toggle in Settings → Theme → Liquid Glass
+**10-band equalizer** - with presets (Normal, Rock, Jazz, Dance, Classical, ...)
 
-**🛡️ Admin Dashboard** — rescan library, manage users, view play stats, upload files via drag-and-drop, upload `.lrc` lyrics per track, batch-scan all tracks for missing lyrics
+**Lyrics** - fetched from LRCLIB (word-synced preferred, then line-synced, then plain, then embedded tags), companion `.lrc` file support, synced scrolling and a Cinema View overlay; admins can upload lyrics per track and batch-scan the library for missing ones
 
-**📥 YouTube / SoundCloud Import** — download any audio URL via the admin panel or `moidify download <url>` CLI command (uses yt-dlp, converts to 192kbps MP3)
+**Home feed** - recently played (per user) plus randomly recommended albums, tracks and artists on login
 
-**🐳 Docker Support** — Dockerfile + docker-compose.yml for containerized deployment
-
-**🔧 Setup Wizard** — first-run wizard at `/setup` creates admin account and guides configuration
+**Admin dashboard** - rescan the library, manage users, view play stats and listening trends, upload files via drag-and-drop, manage lyrics, inspect server resources and database stats
 
 </td>
 <td width="50%">
 
-**🔗 Shareable Playlists** — generate a public link anyone can open and listen to (no account needed)
+**Subsonic API** - 23 endpoints under `/rest/` for third-party clients, with `f=xml|json|jsonp` responses and the `.view` suffix; auth via token (`t`/`s`), plaintext password (`p`) or hex password (`p=enc:`)
 
-**📻 On-the-fly Transcoding** — serve medium (256k), low (128k), or voice (64k Opus) streams via ffmpeg
+**URL import** - download audio from YouTube, SoundCloud and similar sites through the admin panel or `moidify download <url>`; uses the `yt-dlp` binary and targets 192 kbps output
 
-**🏠 Personalized Home Feed** — recently played, top listened, and randomly recommended tracks on login
+**Last.fm scrobbling** - connect an account, send now-playing updates and scrobbles
 
-**🔌 Subsonic API Compatible** — works with clients like Sonixd, Sublime Music, and DSub (`/rest/getArtists`, `/rest/getAlbum`, `/rest/stream`, scrobbling, star/unstar, and more). Supports token (`t`/`s`), plaintext (`p`), and hex (`p=enc:`) auth. *Upgrading from ≤2.0: log into the web UI once (or send a plaintext Subsonic password once) so token auth can be enabled for your account.*
+**Setup wizard** - first-run wizard at `/setup` creates the admin account and walks you through configuration
 
-**🎮 Discord Rich Presence** — companion script shows your currently playing track on Discord
+**Optional auth** - browsing works without an account; user accounts with admin roles are optional and admin can toggle open registration
 
-**📱 Responsive** — works on desktop and mobile browsers
+**Discord Rich Presence** - companion script shows your currently playing track on your Discord profile
 
-**🔒 No Telemetry** — zero tracking, zero analytics; external network calls are limited to optional features you enable (LRCLIB for lyrics, Deezer for artist images) — everything else stays on your server
+**Responsive** - layout adapts to desktop and mobile browsers; UI available in English and German
 
-**👤 Dedicated System User** — runs as `moidify` user, not root; isolated and sandboxed by design
+**Themes** - light/dark (follows the system) plus an optional Liquid Glass theme with frosted-glass effects
 
-**🔐 Optional Auth** — anonymous browsing by default, opt-in user accounts with admin roles; no sign-up wall
+**No telemetry** - zero tracking, zero analytics; the only outbound network calls are optional features you enable (LRCLIB for lyrics, Deezer for artist images, Last.fm for scrobbling)
+
+**Dedicated system user** - installed services run as the `moidify` user, not root; the Docker image also runs as a non-root user
 
 </td>
 </tr>
 </table>
 
+### Stream quality
+
+`/api/stream/{id}?quality=` accepts the following values. Every transcoded tier is Opus in an Ogg container; transcoding requires `ffmpeg` on the server's PATH. Without ffmpeg the original file is served instead.
+
+| `quality=` | Codec | Bitrate |
+|---|---|---|
+| `original` | source file, untouched | as encoded |
+| `high` (default) | Opus (libopus) in Ogg | 192 kbps |
+| `medium` | Opus (libopus) in Ogg | 128 kbps |
+| `low` | Opus (libopus) in Ogg | 96 kbps |
+| `voice` | Opus (libopus) in Ogg | 64 kbps |
+
+The chosen quality is remembered per browser (Settings > Stream Quality).
+
 ---
 
-## 🚀 Installation
+## Installation
 
-<details>
-<summary><b>Quick Install — one-liner (Linux with systemd)</b></summary>
-<br>
+### Quick install (Linux with systemd)
 
 ```bash
 curl -sSL https://raw.githubusercontent.com/Moid-M/moidify/main/install.sh | sudo bash
 ```
 
 <details>
-<summary><b>📦 What the installer does</b></summary>
+<summary><b>What the installer does (14 steps)</b></summary>
 <br>
 
 | Step | What happens |
 |---|---|
-| 1 | Detects your distro (`apt`/`dnf`/`pacman`/`zypper`) and installs Python, pip, sqlite3 |
-| 2 | Creates a `moidify` system user |
-| 3 | Copies the app to `/opt/moidify` |
-| 4 | Sets up a Python virtual environment |
-| 5 | Installs Python dependencies (FastAPI, uvicorn, mutagen, watchdog) |
-| 6 | Sets the **max upload size** (default **2.5 GB**) — editable later in `/etc/moidify/config.json` |
-| 7 | Sets the **port** (default **8000**) — editable in `/etc/moidify/config.json` |
-| 8 | Uses a **music folder** (default `/var/lib/moidify/music`) — change it with `install.sh --music-dir /path` or in config.json |
-| 9 | Writes config to `/etc/moidify/config.json` |
-| 10 | The **admin account** is created afterwards in the browser **setup wizard** at `/setup` (the installer does not ask) |
-| 11 | Optionally opens the port in your firewall (`ufw`/`firewalld`), after a `[Y/n]` prompt |
-| 12 | Installs a systemd service |
-| 13 | Starts the server immediately |
+| 1 | Checks preconditions: root, internet access, distro detection (`apt`/`dnf`/`pacman`/`zypper`/`apk`), reinstall guard |
+| 2 | Installs build tools and base packages (build-essential/gcc, curl, git, rsync, ca-certificates) |
+| 3 | Installs rustup (minimal profile, stable toolchain) if `cargo` is missing |
+| 4 | Creates the `moidify` system user (no login shell, no home) |
+| 5 | Prepares `/opt/moidify`, `/var/lib/moidify` and `/etc/moidify`, plus the music folder |
+| 6 | Fetches the sources: local copy, shallow git clone, or release tarball |
+| 7 | Builds the server: `cargo build --release --locked` |
+| 8 | Installs the binary, `static/`, `version.txt`, the `moidify` CLI and `moidify-commands/` |
+| 9 | Installs `ffmpeg` (transcoded stream qualities) |
+| 10 | Installs `yt-dlp` (distro package, otherwise the official standalone binary) |
+| 11 | Writes `/etc/moidify/config.json` (port 8000, music dir `/var/lib/moidify/music`, max upload 2.5 GB; override the music dir with `install.sh --music-dir /path`) |
+| 12 | Installs the systemd unit (`moidify.service`) |
+| 13 | Optionally opens the firewall port (`ufw`/`firewalld`), after a `[Y/n]` prompt |
+| 14 | Enables and starts the service |
+
+The admin account is created afterwards in the browser setup wizard at `/setup`, not by the installer.
 
 </details>
 
 > [!TIP]
-> After installation, open **http://your-server-ip:8000** in any browser. If no admin account exists yet, you'll be guided through the **setup wizard** at `/setup`. Drop music into your folder — files appear automatically.
+> After installation, open `http://your-server-ip:8000` in a browser. If no admin account exists yet, you will be guided through the setup wizard at `/setup`. Drop music into the music folder - the server watches the directory and picks up new files automatically.
 
-> [!NOTE]
-> **Moidify is built with AI-assisted coding.**  
-> Most of the code was written through natural language prompts rather than manual typing.  
-> If something feels off, please [open an issue](https://github.com/Moid-M/moidify/issues) — it helps make things better.
-
-</details>
-
-<details>
-<summary><b>🐳 Docker</b></summary>
-<br>
+### Docker
 
 ```bash
 git clone https://github.com/Moid-M/moidify.git
@@ -146,451 +152,311 @@ cd moidify
 docker compose up -d
 ```
 
-Then open **http://localhost:8000**. Music goes in `./music`, data in `./data`, covers in `./covers`.
+Then open `http://localhost:8000`. Music goes in `./music`, data in `./data`, covers in `./covers`. The image is a multi-stage build (`rust:1-bookworm` builder, `debian:bookworm-slim` runtime with ffmpeg), runs as a non-root `moidify` user and ships a health check against `/api/home`. The host port can be changed with `MOIDIFY_PORT`.
 
-> [!TIP]
-> After starting, visit the **setup wizard** at `/setup` to create your admin account.
-
-</details>
-
-<details>
-<summary><b>🖥️ Manual Install (dev / non-systemd)</b></summary>
-<br>
+### Manual build (any platform with Rust)
 
 ```bash
 git clone https://github.com/Moid-M/moidify.git
 cd moidify
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-python3 server.py
+cargo build --release
+./target/release/moidify-server
 ```
 
-Then open **http://localhost:8000**.
+Run the binary from the repository root so it finds the frontend and `version.txt`. The install root is resolved in this order (see `base_dir()` in `src/config.rs`): `MOIDIFY_BASE_DIR` if set, otherwise the executable's own directory, otherwise the current working directory - and only when the directory actually contains `static/`, `version.txt` or `config.json`. Then open `http://localhost:8000`.
 
-</details>
+For development there is a shortcut that builds the debug binary and runs it in the background, logging to `/tmp/moidify.log`:
+
+```bash
+./start.sh
+```
+
+> [!NOTE]
+> **Moidify is built with AI-assisted coding.**
+> Most of the code was written through natural language prompts rather than manual typing.
+> If something feels off, please [open an issue](https://github.com/Moid-M/moidify/issues).
 
 ---
 
-## ⚙️ Commands
+## Commands
 
 ### CLI (`moidify`)
 
-After install, a `moidify` CLI is available globally:
+After installation a `moidify` CLI is available globally. The help menu is generated from a command registry in `moidify-commands/`, so run `moidify help` for the always-up-to-date list.
 
-<details>
-<summary><b>⚙️ CLI commands (click to expand)</b></summary>
-<br>
+| Command | Description |
+|---|---|
+| `moidify help` | Show the help menu |
+| `moidify status` | Show service status |
+| `moidify stop` | Stop the service |
+| `moidify restart` | Restart the service |
+| `moidify reload` | Reload (restart) the service |
+| `moidify enable` | Enable the service on boot |
+| `moidify disable` | Disable the service on boot |
+| `moidify logs` | Tail server logs |
+| `moidify config` | Print the current configuration |
+| `moidify version` | Print the version |
+| `moidify url` | Print the server URL |
+| `moidify update` | Update to the latest version (`--branch dev` for the dev branch) |
+| `moidify rescan` | Rescan the music folder (`--clean` also removes dead tracks) |
+| `moidify download <url>` | Download and import audio via yt-dlp (`--format mp3\|flac\|opus\|aac\|wav`, default mp3) |
+| `moidify reset-password` | Reset the admin password |
+| `moidify uninstall` | Uninstall Moidify |
 
-```bash
-moidify help             Show this help
-moidify start           Start the service
-moidify stop            Stop the service
-moidify restart         Restart the service
-moidify reload          Reload (restart) the service
-moidify status          Show service status
-moidify enable          Enable service on boot
-moidify disable         Disable service on boot
-moidify logs            Tail server logs
-moidify config          Print current configuration
-moidify version         Print version
-moidify url             Print server URL
-moidify update          Update to latest version
-moidify rescan          Rescan music folder (use --clean to remove dead tracks)
-moidify download <url>  Download and import audio from YouTube/SoundCloud/etc
-moidify reset-password  Reset the admin password
-```
+There is no `moidify start` command; start the service with systemd (below). `moidify reset-password` feeds the new password to the `moidify-server reset-password` subcommand (implemented natively in Rust, no Python involved).
 
-> The `moidify` CLI auto-generates its help menu from a command registry — run `moidify help` to see the full, always-up-to-date list.
-
-</details>
-
-<details>
-<summary><b>🛠️ Service management (click to expand)</b></summary>
-<br>
+### Service management (systemd)
 
 | Action | Command |
 |---|---|
-| ▶️ Start | `sudo systemctl start moidify` |
-| ⏹️ Stop | `sudo systemctl stop moidify` |
-| 🔄 Restart | `sudo systemctl restart moidify` |
-| 📊 Status | `sudo systemctl status moidify` |
-| 📜 Logs | `journalctl -u moidify.service -f` |
-| 🔄 Update | `sudo /opt/moidify/update.sh` |
-| 🗑️ Uninstall | `sudo /opt/moidify/uninstall.sh` |
-
-</details>
+| Start | `sudo systemctl start moidify` |
+| Stop | `sudo systemctl stop moidify` |
+| Restart | `sudo systemctl restart moidify` |
+| Status | `sudo systemctl status moidify` |
+| Logs | `journalctl -u moidify.service -f` |
+| Enable at boot | `sudo systemctl enable moidify` |
+| Update | `moidify update` |
+| Uninstall | `moidify uninstall` |
 
 ---
 
-## 🔧 Configuration
+## Configuration
 
-<details>
-<summary><b>Click to expand</b></summary>
-<br>
+Settings are resolved in this order (highest priority first):
 
-Moidify checks three places for settings, in order of priority:
-
-1. **Environment variables** (highest priority)
-2. **Config file** at `/etc/moidify/config.json` (installed mode)
-3. **Local defaults** (development mode)
+1. **Environment variables**
+2. **Config file**: `/etc/moidify/config.json` when present (installed mode), otherwise `config.json` in the base directory (dev mode)
+3. **Built-in defaults**
 
 ### Environment variables
 
-| Variable | Default (dev) | Description |
+| Variable | Default | Description |
 |---|---|---|
-| `MOIDIFY_MUSIC_DIR` | `./music` | Path to your music folder |
-| `MOIDIFY_COVERS_DIR` | `./covers` | Cover art cache location |
-| `MOIDIFY_DB_PATH` | `./data/music.db` | SQLite database path |
-| `MOIDIFY_PORT` | `8000` | Server port (systemd mode uses ExecStart directly) |
-| `MOIDIFY_MAX_UPLOAD_SIZE` | `2684354560` (2.5 GB) | Max total upload size in bytes |
+| `MOIDIFY_BASE_DIR` | auto-detected | Install root holding `static/`, `version.txt` and `config.json`. Without it, the executable's directory and then the current working directory are probed |
+| `MOIDIFY_BIND` | `0.0.0.0` | Interface to bind to |
+| `MOIDIFY_PORT` | `8000` | HTTP port |
+| `MOIDIFY_MUSIC_DIR` | `<base>/music` | Music folder |
+| `MOIDIFY_COVERS_DIR` | `<base>/covers` | Cover art cache |
+| `MOIDIFY_DB_PATH` | `<base>/data/music.db` | SQLite database path |
+| `MOIDIFY_MAX_UPLOAD_SIZE` | `2684354560` (2.5 GiB) | Maximum total upload size in bytes |
+| `MOIDIFY_LASTFM_KEY` | *(empty)* | Last.fm API key |
+| `MOIDIFY_LASTFM_SECRET` | *(empty)* | Last.fm shared secret |
 
 ### Config file
 
-When installed, settings live in `/etc/moidify/config.json`:
+When installed, settings live in `/etc/moidify/config.json`. All keys are optional; anything absent falls back to the built-in default:
 
 ```json
 {
-  "music_dir": "/path/to/your/music",
+  "bind": "0.0.0.0",
+  "port": 8000,
+  "music_dir": "/var/lib/moidify/music",
   "covers_dir": "/var/lib/moidify/covers",
   "db_path": "/var/lib/moidify/music.db",
-  "port": 8000,
   "max_upload_size": 2684354560,
   "lastfm_api_key": "your_lastfm_api_key",
   "lastfm_api_secret": "your_lastfm_shared_secret"
 }
 ```
 
-> [!NOTE]
-> Change a path and restart with `sudo systemctl restart moidify` — your music collection is re-scanned automatically.
-
-</details>
+`max_upload_size` is additionally checked against the database `settings` table at runtime. After changing a path, restart with `sudo systemctl restart moidify` - the collection is re-scanned automatically.
 
 ---
 
-## 📊 Minimum Requirements & Performance
+## Requirements
 
-Moidify is designed to run on modest hardware — a **Raspberry Pi 4 (2 GB)** or any small x86 mini PC handles it comfortably.
+**To run:**
 
-| Resource | Idle | Playing + Transcoding | Scanning |
-|---|---|---|---|
-| **RAM** | 50–80 MB | 80–150 MB | 100–250 MB |
-| **CPU** | < 1% | 2–8% (transcoding: 15–40% on Pi 4) | 30–60% (1 core) |
-| **Disk** | ~50 MB (app + DB) | negligible | DB grows ~1–2 MB per 10,000 tracks |
+- **ffmpeg** - optional at startup, required for the transcoded stream qualities (`high`/`medium`/`low`/`voice`). Without it the server serves the original file for every quality setting.
+- **yt-dlp** - required only for URL imports (`moidify download`, admin panel import).
+- No Python runtime is needed for the server, the installer or the CLI.
 
-### Lightweight by design
+**To build:**
 
-- **No JavaScript framework** on the frontend — vanilla HTML/CSS/JS, zero megabytes of node_modules
-- **No external database daemon** — SQLite with WAL mode, single file, no background worker
-- **No queue worker, no Redis, no message broker** — everything runs in-process
-- **Single Python process** — uvicorn with one worker is all you need
+- A stable **Rust toolchain** (cargo). The installer sets up rustup automatically; locally install it from [rustup.rs](https://rustup.rs).
 
-### Scan speed
+**Resource footprint:**
 
-| Storage | Tracks / second | 50,000 tracks |
-|---|---|---|
-| NVMe SSD | ~3,000 | ~17 s |
-| SATA SSD | ~2,000 | ~25 s |
-| Pi 4 (USB 3.0 SSD) | ~1,000 | ~50 s |
-| Pi 4 (microSD) | ~300 | ~2.8 min |
-| HDD (7200 RPM) | ~500 | ~1.7 min |
-
-> Scanning is single-threaded (Python GIL). Each file is opened, tagged with mutagen, a cover thumbnail is generated, and the result is written to SQLite. The scanner runs once at startup and then watches for changes via `watchdog`.
-
-### Transcoding performance
-
-Transcoding uses **ffmpeg** and runs per-request (no cache). A single stream is easily handled by any device:
-
-| Source → Target | Pi 4 (1 core) | x86 (1 core) |
-|---|---|---|
-| FLAC → 192k Opus | ~3.5× realtime | ~15× realtime |
-| FLAC → 128k MP3 | ~4× realtime | ~20× realtime |
-| MP3 → 64k Opus | ~6× realtime | ~30× realtime |
-
-> **Real-world:** A Pi 4 can serve 3–4 concurrent transcoded streams without breaking a sweat. Direct streaming (passthrough, no transcode) is essentially zero-CPU and limited only by your network bandwidth.
-
-### Disk footprint
-
-| Item | Size |
-|---|---|
-| App + dependencies | ~50 MB |
-| Cover art cache | ~30–100 KB per album cover |
-| SQLite DB (metadata only) | ~1 MB per 10,000 tracks |
-| SQLite DB (with play history) | ~2–3 MB per 100,000 plays |
-
-### Network
-
-| Stream type | Bitrate per listener |
-|---|---|
-| Passthrough (original file) | Variable (320 kbps MP3 → 1,400 kbps FLAC) |
-| High (192k Opus) | ~192 kbps |
-| Medium (128k MP3) | ~128 kbps |
-| Low (96k Opus) | ~96 kbps |
-| Voice (64k Opus) | ~64 kbps |
+Moidify is a single async Rust process with no external services: no database daemon, no queue, no cache - just one SQLite file (SQLx, WAL mode) and the filesystem. The frontend is plain HTML/CSS/JavaScript with no build step and no node_modules. This keeps it comfortable to run on small hardware such as a Raspberry Pi, though exact usage depends on your library size and how many transcoded streams you serve.
 
 ---
 
-## 🎮 Discord Rich Presence
-
-Show what you're listening to on your Discord profile:
-
-```bash
-pip install pypresence
-python3 contrib/discord-presence.py --url http://your-server:8000
-```
-
-The script polls Moidify's `/api/player/now-playing` endpoint and updates your Discord status via RPC. Requires the Discord desktop app running and a Discord Application ID (create one at the [Discord Developer Portal](https://discord.com/developers/applications)).
-
----
-
-## 🛠️ Development
-
-<details>
-<summary><b>Click to expand</b></summary>
-<br>
+## Development
 
 ```bash
 git clone https://github.com/Moid-M/moidify.git
 cd moidify
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-python3 server.py
+cargo build --release        # or: ./start.sh (debug build, background, /tmp/moidify.log)
+./target/release/moidify-server
 ```
 
-> [!TIP]
-> The server uses **watchdog** to monitor your music folder for changes. Drop new files in and they appear instantly — no rescan button needed.
+Quality checks (also worth running before opening a PR):
+
+```bash
+cargo fmt --all --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
 
 ### Project structure
 
 ```
 moidify/
-├── .github/
-│   └── workflows/
-│       └── test.yml              # CI/CD pipeline (push/PR)
-├── contrib/
-│   └── discord-presence.py   # Discord RPC companion script
-├── routes/
-│   ├── __init__.py
-│   ├── deps.py               # Shared utilities, auth helpers, Pydantic models
-│   ├── auth.py               # Register, login, me, setup wizard
-│   ├── tracks.py             # Tracks, albums, artists, genres, home
-│   ├── streaming.py          # Transcode, stream, cover art, download album
-│   ├── playlists.py          # Playlists CRUD, share, folders, favorites, export
-│   ├── admin.py              # Dashboard, stats, users, rescan, LRC upload, lyrics batch scan
-│   ├── lastfm.py             # Last.fm scrobbling (now playing, scrobble, connect)
-│   └── subsonic.py           # Subsonic API compatibility layer (23 endpoints)
-├── tests/
-│   ├── __init__.py
-│   └── test_api.py           # 30+ API tests (pytest + httpx)
-├── Dockerfile                # Container image
-├── docker-compose.yml        # Docker orchestration
-├── server.py                 # FastAPI app (~80 lines, includes all route modules)
-├── scanner.py                # File scanner + metadata extractor + companion .lrc reader + async
-├── database.py               # SQLite schema + migrations + indexes
-├── config.py                 # Configuration loader
-├── install.sh                # System installer script
-├── uninstall.sh              # Cleanup script
-├── update.sh                 # Git-pull updater
-├── moidify.service           # Systemd unit file
-├── requirements.txt          # Python dependencies
-├── static/
-│   ├── index.html            # Main frontend
-│   ├── setup.html            # First-run setup wizard
-│   ├── shared.html           # Public shared playlist page
-│   ├── shared-album.html     # Public shared album page
-│   ├── admin.html            # Admin dashboard
-│   ├── admin.css             # Admin dashboard styles
-│   ├── admin.js              # Admin dashboard logic
-│   ├── style.css             # @imports all CSS files
-│   ├── logo.png              # App logo
-│   ├── lang/                 # JSON translation files
-│   │   ├── en.json
-│   │   └── de.json
-│   ├── css/                  # Split CSS by feature
-│   │   ├── variables.css     # CSS vars, light mode overrides
-│   │   ├── layout.css        # App grid, html/body
-│   │   ├── sidebar.css       # Nav, playlists, pinned
-│   │   ├── main-content.css  # Album/artist grids, track rows
-│   │   ├── player.css        # Player bar, seek, volume
-│   │   ├── queue.css         # Queue panel
-│   │   ├── modal.css         # Overlay + modal
-│   │   ├── settings.css      # Settings layout, toggles, EQ
-│   │   ├── context-menu.css  # Right-click menu
-│   │   ├── nowplaying.css    # Now-playing overlay
-│   │   ├── overlays.css      # Fullscreen art, EQ panel, etc
-│   │   ├── animations.css    # All keyframes
-│   │   ├── liquid-glass.css  # Liquid Glass theme (frosted glass effects)
-│   │   ├── features.css      # Misc feature styles
-│   │   ├── mini-player.css   # Mini player
-│   │   ├── toast.css         # Toast notifications
-│   │   └── responsive.css    # All @media queries
-│   └── js/
-│       ├── state.js          # App state + utility functions
-│       ├── icons.js          # SVG icon library
-│       ├── api.js            # API client + auth + favorites + playlists
-│       ├── i18n.js           # Internationalization (JSON translation loader)
-│       ├── player.js         # Audio engine + EQ + transcoding
-│       ├── queue.js          # Queue management + shuffle
-│       ├── lyrics.js         # Lyrics fetching + synced display
-│       ├── animations.js     # Visual effects (vinyl spin, CD hole, glow)
-│       ├── app.js            # Event binding + session persistence + init
-│       ├── ui/               # Split UI helpers
-│       │   ├── toast.js
-│       │   ├── modal.js
-│       │   ├── settings.js
-│       │   ├── context-menu.js
-│       │   ├── eq-panel.js
-│       │   ├── sleep-timer.js
-│       │   └── search.js
-│       └── views/            # Split page renderers
-│           ├── home.js
-│           ├── albums.js
-│           ├── artists.js
-│           ├── tracks.js
-│           ├── playlists.js
-│           ├── genres.js
-│           ├── search.js
-│           └── navigate.js
-├── version.txt               # Current version
-└── music/                    # Your music goes here (local dev)
+├── src/
+│   ├── main.rs              # Entry point, signal handling, CLI subcommands
+│   ├── lib.rs               # Library crate shared by the binary and tests
+│   ├── cli.rs               # `moidify-server reset-password` subcommand
+│   ├── config.rs            # Config loading, base_dir() resolution, version.txt
+│   ├── state.rs             # Shared AppState
+│   ├── error.rs             # Error types and HTTP mapping
+│   ├── auth/                # Sessions, PBKDF2 passwords, Fernet, rate limiting,
+│   │                        #   request extractors (anonymous / user / admin)
+│   ├── db/                  # SQLite connect (WAL), schema/migrations, models
+│   ├── scanner/             # Metadata extraction (lofty) + directory watcher (notify)
+│   ├── services/            # Lyrics (LRCLIB), artist images (Deezer), system stats
+│   ├── routes/              # axum routers
+│   │   ├── auth.rs          #   login, register, setup wizard API
+│   │   ├── tracks.rs        #   tracks, albums, artists, genres, home feed, lyrics
+│   │   ├── playlists.rs     #   playlists, folders, favorites, share links, album share
+│   │   ├── streaming.rs     #   /api/stream (original + Opus tiers), covers, zip download
+│   │   ├── player.rs        #   now-playing and player state
+│   │   ├── pages.rs         #   HTML pages: /, /setup, /admin, /s/{token}, /a/{token}
+│   │   ├── lastfm.rs        #   Last.fm connect / now-playing / scrobble
+│   │   ├── admin/           #   dashboard, users, rescan, upload, lyrics, URL import
+│   │   └── subsonic/        #   Subsonic REST API (23 endpoints, xml/json/jsonp)
+│   └── util/                # Security helpers, Windows counterparts for /proc reads
+├── tests/                   # Integration tests (auth, admin, streaming, subsonic, ...)
+├── static/                  # Frontend - vanilla HTML/CSS/JS, no build step
+│   ├── index.html           #   main app, setup.html, admin.html, shared pages
+│   ├── css/                 #   styles split by feature (player, queue, responsive, ...)
+│   ├── js/                  #   api client, player, lyrics, views/, ui/
+│   └── lang/                #   en.json, de.json
+├── moidify                  # CLI wrapper (bash, no Python)
+├── moidify-commands/        # One script per CLI command
+├── install.sh               # 14-step system installer
+├── Dockerfile               # Multi-stage container build
+├── docker-compose.yml       # Container orchestration
+├── start.sh                 # Dev launcher (debug build, background)
+├── version.txt              # Single source of truth for the version
+└── contrib/
+    └── discord-presence.py  # Discord Rich Presence companion script
 ```
 
+---
+
+## Screenshots
+
+<details>
+<summary><b>Desktop</b></summary>
+<br>
+
+<div align="center">
+  <img src="screenshots/desktop/screenshot-desktop-homepage.png" width="700" alt="Homepage">
+  <br>
+  <em>Home feed</em>
+  <br><br>
+  <img src="screenshots/desktop/screenshot-desktop-albums.png" width="700" alt="Albums">
+  <br>
+  <em>Album browser</em>
+  <br><br>
+  <img src="screenshots/desktop/screenshot-desktop-artists.png" width="700" alt="Artists">
+  <br>
+  <em>Artist grid</em>
+  <br><br>
+  <img src="screenshots/desktop/screenshot-desktop-all_tracks.png" width="700" alt="All Tracks">
+  <br>
+  <em>Track list with sortable columns</em>
+  <br><br>
+  <img src="screenshots/desktop/screenshot-desktop-genres.png" width="700" alt="Genres">
+  <br>
+  <em>Genre browsing</em>
+  <br><br>
+  <img src="screenshots/desktop/screenshot-desktop-lyrics.png" width="700" alt="Lyrics">
+  <br>
+  <em>Synced lyrics overlay</em>
+  <br><br>
+  <img src="screenshots/desktop/screenshot-desktop-settings.png" width="700" alt="Settings">
+  <br>
+  <em>Settings modal with equalizer</em>
+</div>
+</details>
+
+<details>
+<summary><b>Mobile</b></summary>
+<br>
+
+<div align="center">
+  <img src="screenshots/mobile/screenshot-mobile-homepage.jpg" width="320" alt="Homepage">
+  <br>
+  <em>Home feed</em>
+  <br><br>
+  <img src="screenshots/mobile/screenshot-mobile-albums.jpg" width="320" alt="Albums">
+  <br>
+  <em>Album browser</em>
+  <br><br>
+  <img src="screenshots/mobile/screenshot-mobile-artists.jpg" width="320" alt="Artists">
+  <br>
+  <em>Artist grid</em>
+  <br><br>
+  <img src="screenshots/mobile/screenshot-mobile-tracks.jpg" width="320" alt="Tracks">
+  <br>
+  <em>Track list</em>
+  <br><br>
+  <img src="screenshots/mobile/screenshot-mobile-genres.jpg" width="320" alt="Genres">
+  <br>
+  <em>Genre browsing</em>
+  <br><br>
+  <img src="screenshots/mobile/screenshot-mobile-lyrics.jpg" width="320" alt="Lyrics">
+  <br>
+  <em>Lyrics view</em>
+  <br><br>
+  <img src="screenshots/mobile/screenshot-mobile-media_player.jpg" width="320" alt="Now Playing">
+  <br>
+  <em>Now playing</em>
+</div>
 </details>
 
 ---
 
-## 📸 Screenshots
+## Discord Rich Presence
 
-> <details>
-> <summary><b>🖥️ Desktop (click to expand)</b></summary>
-> <br>
-> 
-> <div align="center">
->   <img src="screenshots/desktop/screenshot-desktop-homepage.png" width="700" alt="Homepage">
->   <br>
->   <em>Home feed</em>
->   <br><br>
->   <img src="screenshots/desktop/screenshot-desktop-albums.png" width="700" alt="Albums">
->   <br>
->   <em>Album browser</em>
->   <br><br>
->   <img src="screenshots/desktop/screenshot-desktop-artists.png" width="700" alt="Artists">
->   <br>
->   <em>Artist grid</em>
->   <br><br>
->   <img src="screenshots/desktop/screenshot-desktop-all_tracks.png" width="700" alt="All Tracks">
->   <br>
->   <em>Track list with sortable columns</em>
->   <br><br>
->   <img src="screenshots/desktop/screenshot-desktop-genres.png" width="700" alt="Genres">
->   <br>
->   <em>Genre browsing</em>
->   <br><br>
->   <img src="screenshots/desktop/screenshot-desktop-lyrics.png" width="700" alt="Lyrics">
->   <br>
->   <em>Synced lyrics overlay</em>
->   <br><br>
->   <img src="screenshots/desktop/screenshot-desktop-settings.png" width="700" alt="Settings">
->   <br>
->   <em>Settings modal with equalizer</em>
-> </div>
-> </details>
-> 
-> <details>
-> <summary><b>📱 Mobile (click to expand)</b></summary>
-> <br>
-> 
-> <div align="center">
->   <img src="screenshots/mobile/screenshot-mobile-homepage.jpg" width="320" alt="Homepage">
->   <br>
->   <em>Home feed</em>
->   <br><br>
->   <img src="screenshots/mobile/screenshot-mobile-albums.jpg" width="320" alt="Albums">
->   <br>
->   <em>Album browser</em>
->   <br><br>
->   <img src="screenshots/mobile/screenshot-mobile-artists.jpg" width="320" alt="Artists">
->   <br>
->   <em>Artist grid</em>
->   <br><br>
->   <img src="screenshots/mobile/screenshot-mobile-tracks.jpg" width="320" alt="Tracks">
->   <br>
->   <em>Track list</em>
->   <br><br>
->   <img src="screenshots/mobile/screenshot-mobile-genres.jpg" width="320" alt="Genres">
->   <br>
->   <em>Genre browsing</em>
->   <br><br>
->   <img src="screenshots/mobile/screenshot-mobile-lyrics.jpg" width="320" alt="Lyrics">
->   <br>
->   <em>Lyrics view</em>
->   <br><br>
->   <img src="screenshots/mobile/screenshot-mobile-media_player.jpg" width="320" alt="Now Playing">
->   <br>
->   <em>Now playing</em>
-> </div>
-> </details>
+Show what you are listening to on your Discord profile with the companion script in `contrib/`:
+
+```bash
+python contrib/discord-presence.py --url http://your-server:8000
+```
+
+The script polls `/api/player/now-playing` and updates your Discord status via RPC. It requires the `pypresence` package, the Discord desktop app and a Discord application ID (create one at the [Discord Developer Portal](https://discord.com/developers/applications)). This is an optional extra; the server itself does not depend on Python.
 
 ---
 
-## 🧩 Tech Stack
+## Tech Stack
 
 | Layer | Technology |
 |---|---|
-| **Backend** | Python + [FastAPI](https://fastapi.tiangolo.com/) + uvicorn |
-| **Frontend** | Vanilla JavaScript (no framework, no build step) |
-| **Database** | SQLite (via `sqlite3`) with WAL mode |
-| **Metadata** | [Mutagen](https://mutagen.readthedocs.io/) |
-| **File watching** | [watchdog](https://github.com/gorakhargosh/watchdog) |
-| **Transcoding** | [ffmpeg](https://ffmpeg.org/) — Opus, MP3, FLAC, WAV |
+| **HTTP framework** | [axum](https://github.com/tokio-rs/axum) 0.8 with tower / tower-http (gzip + brotli compression, CORS, static files) |
+| **Runtime** | [Tokio](https://tokio.rs/) |
+| **Database** | SQLite via [SQLx](https://github.com/launchbadge/sqlx) (async, WAL mode, single file) |
+| **Metadata / file watching** | [lofty](https://crates.io/crates/lofty) for tags, [notify](https://crates.io/crates/notify) for directory changes |
+| **Logging** | [tracing](https://crates.io/crates/tracing) |
+| **HTTP client** | reqwest (rustls) for LRCLIB, Deezer and Last.fm |
+| **Transcoding** | [ffmpeg](https://ffmpeg.org/) - Opus in Ogg for all tiers |
+| **URL import** | [yt-dlp](https://github.com/yt-dlp/yt-dlp) |
 | **Subsonic API** | Built-in `/rest/*` endpoints for third-party clients |
+| **Frontend** | Vanilla HTML/CSS/JavaScript, no framework and no build step |
 
 ---
 
-## 📄 License
+## License
 
-This project is **open source** — you are free to use, modify, share, sell, or do absolutely anything you want with it. No strings attached.
-
-[MIT](LICENSE)
+[MIT](LICENSE) - free to use, modify, share and sell.
 
 ---
 
 <div align="center">
-  <p>Made with ❤️ + 🤖 for people who love their music collection.</p>
   <p>
-    <a href="https://github.com/Moid-M/moidify/issues">🐛 Report a bug</a>
+    <a href="https://github.com/Moid-M/moidify/issues">Report a bug</a>
     ·
-    <a href="https://github.com/Moid-M/moidify/issues">💡 Request a feature</a>
+    <a href="https://github.com/Moid-M/moidify/issues">Request a feature</a>
   </p>
 </div>
-
----
-
-## Rust port (current)
-
-The active implementation lives in `src/` (Rust, axum + SQLx). The legacy
-Python tree is retained for reference but is no longer the served backend.
-
-Build & run:
-
-```bash
-cargo build --release
-MOIDIFY_DB_PATH=/var/lib/moidify/music.db \
-MOIDIFY_MUSIC_DIR=/var/lib/moidify/music \
-MOIDIFY_COVERS_DIR=/var/lib/moidify/covers \
-MOIDIFY_PORT=8000 \
-./target/release/moidify-server
-```
-
-Subsonic API: `/rest/*` (23 endpoints, `f=xml|json|jsonp`), compatible with
-Sonixd, Sublime Music, Symfonium, play:Sub, DSub. Includes word-level synced
-lyrics fetched from LRCLIB (with LRC line-sync and plain fallbacks plus
-embedded tags) and a Cinema View lyrics overlay.
-
-Tests:
-
-```bash
-cargo fmt --all && cargo clippy --all-targets -- -D warnings
-cargo test
-```

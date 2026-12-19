@@ -1,5 +1,5 @@
 [Unit]
-Description=Moidify — Self-hosted music server
+Description=Moidify - Self-hosted music server
 After=network.target
 
 [Service]
@@ -7,14 +7,21 @@ Type=simple
 User=moidify
 Group=moidify
 WorkingDirectory=/opt/moidify
-ExecStart=/opt/moidify/venv/bin/uvicorn server:app --host 0.0.0.0 --port 8000
-ExecReload=/bin/kill -HUP $MAINPID
+# base_dir() falls back to the working directory, so static/, config.json and
+# version.txt resolve under /opt/moidify even though the binary is elsewhere.
+Environment=MOIDIFY_BASE_DIR=/opt/moidify
+ExecStart=/opt/moidify/moidify-server
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=30
 KillMode=mixed
 StandardOutput=journal
 StandardError=journal
+
+# The server has no SIGHUP handler, so an ExecReload would simply kill it —
+# use `systemctl restart moidify` instead.
+NoNewPrivileges=true
+PrivateTmp=true
 
 [Install]
 WantedBy=multi-user.target

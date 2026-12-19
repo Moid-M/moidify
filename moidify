@@ -9,7 +9,10 @@ SERVICE_FILE="/etc/systemd/system/${SERVICE}.service"
 SERVER_HOST="0.0.0.0"
 SERVER_PORT=""
 if [[ -f "$CONFIG_DIR/config.json" ]]; then
-  SERVER_PORT=$(python3 -c "import json; print(json.load(open('$CONFIG_DIR/config.json')).get('port','8000'))" 2>/dev/null || echo "8000")
+  # sed, not python3: the CLI must not depend on a Python runtime (Phase 7).
+  SERVER_PORT=$(sed -n 's/.*"port"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' \
+    "$CONFIG_DIR/config.json" 2>/dev/null | head -n 1)
+  SERVER_PORT="${SERVER_PORT:-8000}"
 else
   SERVER_PORT="8000"
 fi
@@ -20,6 +23,28 @@ info()  { echo -e "${CYAN}::${NC} $1"; }
 ok()    { echo -e "${GREEN}ok${NC}  $1"; }
 warn()  { echo -e "${YELLOW}!!${NC} $1"; }
 err()   { echo -e "${RED}!!${NC} $1"; }
+
+# ─── JSON helpers (no jq / no python) ─────────────────────────────────────────
+# The server API returns flat JSON objects; these pull single values or string
+# arrays out of them with sed. They only handle the shapes the commands below
+# actually receive - a nested or exotic response falls back to the default.
+json_get() {
+  local key="$1" def="${2:-}" v=""
+  v=$(printf '%s' "$(cat)" \
+      | sed -e 's/,[[:space:]]*$//' \
+      | sed -n "s/.*\"$key\"[[:space:]]*:[[:space:]]*\"\{0,1\}\([^\",}]*\)\"\{0,1\}.*/\1/p" \
+      | head -n 1)
+  printf '%s' "${v:-$def}"
+}
+
+# Print each element of a flat string array, one per line.
+json_array_strings() {
+  local key="$1" arr=""
+  arr=$(printf '%s' "$(cat)" | tr -d '\n' \
+      | sed -n "s/.*\"$key\"[[:space:]]*:[[:space:]]*\[\([^]]*\)\].*/\1/p")
+  [[ -z "$arr" ]] && return 0
+  printf '%s\n' "$arr" | sed -e 's/","/\n/g' -e 's/^"//' -e 's/"$//'
+}
 
 version() {
   if [[ -f "$APP_DIR/version.txt" ]]; then
@@ -71,14 +96,17 @@ show_config() {
   echo "  Config file: $CONFIG_DIR/config.json"
   echo "  Data dir:    $DATA_DIR"
   echo "  App dir:     $APP_DIR"
-  # Use Python to pretty-print JSON config
-  python3 -c "
-import json
-with open('$CONFIG_DIR/config.json') as f:
-    cfg = json.load(f)
-for k, v in cfg.items():
-    print(f'  {k}: {v}')
-" 2>/dev/null || cat "$CONFIG_DIR/config.json"
+  # Pretty-print the flat config with sed instead of a JSON parser.
+  local cfg_lines
+  cfg_lines=$(sed -e 's/,[[:space:]]*$//' \
+    -e 's/^[[:space:]]*"\([^"]*\)"[[:space:]]*:[[:space:]]*/  \1: /' \
+    -e 's/"$//' \
+    "$CONFIG_DIR/config.json" 2>/dev/null | sed -n '/^[[:space:]]*[a-z_]*: /p')
+  if [[ -n "$cfg_lines" ]]; then
+    printf '%s\n' "$cfg_lines"
+  else
+    cat "$CONFIG_DIR/config.json"
+  fi
   echo ""
   echo -e "${YELLOW}URL:${NC} $(url)"
 }
@@ -132,7 +160,7 @@ help() {
   echo -e "  ${GREEN}-v, --version${NC}  Show version"
   echo ""
   echo -e "${BOLD}Examples:${NC}"
-  echo -e "  moidify start"
+  echo -e "  moidify status"
   echo -e "  moidify logs"
   echo -e "  moidify config"
   echo -e "  moidify download ${YELLOW}<url>${NC}"

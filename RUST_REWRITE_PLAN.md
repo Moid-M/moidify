@@ -1,6 +1,18 @@
 # Moidify Rust Rewrite — Architecture & Plan
 
-**Status:** planning  
+**Status:** **implemented** — Phases 0–7 of this plan are complete and the
+Rust backend in `src/` is the shipping implementation (see `TODO.md` at the
+workspace root for the phase-by-phase record, and `HANDOFF.md` for the
+current state). This document is kept as the original plan.
+
+**Note on accuracy:** the module tree in §3.1 is the pre-implementation
+sketch; the real layout differs (e.g. the scanner lives in `src/scanner/`,
+there is no `services/watcher.rs`, subsonic handlers are split across
+`browse/child/media/response/session`, and `util/` holds `security`,
+`win32`, `mod`). The authoritative map is the `src/` directory itself and
+`docs/architecture.md` (Phase 7b). Test count is now **267 Rust tests**,
+not "~40 pytest cases".
+
 **Target:** full replacement of the Python backend; frontend unchanged  
 **Non-goal:** porting line-by-line. This is a re-architecture; Python is the behavioral spec.
 
@@ -268,4 +280,9 @@ Each phase ends with **compiling binary + passing tests**. Frontend stays runnab
 
 ## 10. Immediate next step
 
-**Phase 0:** scaffold `Cargo.toml`, module tree, `config.rs`, `db/schema.rs` (byte-compatible tables + column migrations), `error.rs`, `state.rs`, `GET /health`, CI workflow — then Phase 1 auth with the full security test port.
+~~**Phase 0:** scaffold `Cargo.toml`, module tree, `config.rs`, `db/schema.rs`
+(byte-compatible tables + column migrations), `error.rs`, `state.rs`,
+`GET /health`, CI workflow — then Phase 1 auth with the full security test
+port.~~ **Done.** Remaining work is tracked in `TODO.md`: Phase 7 (docs /
+infra cutover), Phase 7b (API documentation for native clients), Phase 8
+(final gate + release build + smoke test).
