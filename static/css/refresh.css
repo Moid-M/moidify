@@ -272,16 +272,257 @@ body.light-mode .quick-tile:hover {
 .home-grid > *:nth-child(10) { animation-delay: 0.39s; }
 .home-grid > *:nth-child(n+11) { animation-delay: 0.42s; }
 
-/* ---- Reduced motion: the user setting and the OS preference -------------- */
-@media (prefers-reduced-motion: reduce) {
-  #content > *, .home-section, .home-grid > *, .home-card,
-  .home-card-media .home-card-img, .home-card-play,
-  .quick-tile, .hero-btn, .album-card, .home-track-row {
-    animation: none !important;
-    transition: none !important;
-  }
-  .home-hero::after { animation: none !important; }
+/* ---- G. Player bar: elevation, centred transport, live affordances ------ */
+#player-bar {
+  border-top: 1px solid var(--border);
+  /* Elevation instead of a hairline: the bar floats above the page. The
+     inset highlight reads as a lit edge in both themes. */
+  box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
+body.light-mode #player-bar {
+  box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.player-body {
+  /* The right cluster (volume + five toggles) needs ~330px, so its cell is
+     sized to content: at 1fr it measured 266px and overflowed ~140px
+     leftwards, colliding with the speed button. The left cell absorbs the
+     remainder. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) max-content;
+  align-items: center;
+  padding: 0 22px;
+}
+.player-center {
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  gap: 6px;
+}
+.player-controls { gap: 8px; }
+
+/* The seek row now sits under the transport, owned by the centre column. */
+.player-center .player-seek-bar {
+  width: 100%;
+  padding: 0;
+  height: 16px;
+  gap: 12px;
+}
+.player-center .player-seek-bar span { min-width: 42px; font-size: 11px; }
+
+/* Progress fill — the track was flat grey before, so playback position was
+   only readable from the wave overlay on hover. */
+#seek {
+  background: linear-gradient(to right,
+    var(--accent) 0%, var(--accent) var(--seek-pct, 0%),
+    var(--bg-hover) var(--seek-pct, 0%), var(--bg-hover) 100%);
+}
+.seek-dot {
+  transform: translate(-50%, -50%) scale(0.4);
+  transition: opacity 0.15s ease, transform 0.2s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+.seek-wrap:hover .seek-dot { transform: translate(-50%, -50%) scale(1); }
+
+/* Transport buttons: lift on hover, press on click. */
+.ctrl-btn {
+  position: relative;
+  padding: 8px;
+  transition: color 0.18s ease, background 0.18s ease,
+              transform 0.18s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+.ctrl-btn:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.09);
+  transform: translateY(-1px) scale(1.08);
+}
+.ctrl-btn:active { transform: scale(0.92); }
+body.light-mode .ctrl-btn:hover { background: rgba(0, 0, 0, 0.07); }
+
+/* "On" state: accent alone is invisible here (accent == text colour), so
+   shuffle/repeat/queue get a dot underneath instead. */
+.ctrl-btn.active { color: var(--text-primary); }
+.ctrl-btn.active::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 1px;
+  transform: translateX(-50%);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.play-btn {
+  width: 44px;
+  height: 44px;
+  margin: 0 4px;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.2s cubic-bezier(0.2, 0.7, 0.3, 1),
+              background 0.2s ease, box-shadow 0.2s ease;
+}
+.play-btn:hover { transform: scale(1.09); box-shadow: var(--shadow-md); }
+.play-btn:active { transform: scale(0.94); }
+
+#speed-btn {
+  border-radius: 999px;
+  padding: 5px 9px;
+  min-width: 36px;
+  font-variant-numeric: tabular-nums;
+}
+
+#player-cover {
+  width: 56px;
+  height: 56px;
+  border-radius: 6px;
+  transition: transform 0.3s cubic-bezier(0.2, 0.7, 0.3, 1), box-shadow 0.3s ease;
+}
+.player-cover-wrap:hover #player-cover {
+  transform: scale(1.06);
+  box-shadow: var(--shadow-md);
+}
+#player-title { font-weight: 600; letter-spacing: -0.01em; }
+
+/* Volume slider grows on hover of its group rather than sitting at a fixed
+   width; the thumb swells with it. */
+/* Volume: the slider deliberately does NOT grow wider on hover — that would
+   widen the max-content right cell and shove the whole transport sideways.
+   Feedback comes from the track swelling, the thumb, and the percentage
+   floating in as a tooltip that is absolutely positioned so it costs no
+   layout space. */
+#volume { transition: height 0.15s ease; }
+.volume-wrap { position: relative; }
+.volume-wrap:hover #volume { height: 6px; }
+#volume::-webkit-slider-thumb { transition: transform 0.18s ease; }
+.volume-wrap:hover #volume::-webkit-slider-thumb { transform: scale(1.25); }
+#volume::-moz-range-thumb { transition: transform 0.18s ease; }
+.volume-wrap:hover #volume::-moz-range-thumb { transform: scale(1.25); }
+.vol-label {
+  position: absolute;
+  left: 40px;          /* past the 34px mute button + 6px gap: over the slider */
+  width: 70px;         /* matches #volume (player.css) */
+  bottom: calc(100% + 6px);
+  z-index: 3;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-secondary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 2px 7px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+.volume-wrap:hover .vol-label { opacity: 1; }
+
+/* Between the desktop layout and responsive.css's 767px mobile rules there
+   was no player treatment at all, and the transport (348px) stopped fitting
+   its cell below ~940px. Tighten here, and drop the ±10s buttons — the same
+   two responsive.css already removes on phones — so nothing ever overlaps. */
+@media (max-width: 1024px) {
+  .player-body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) max-content;
+  }
+  .player-controls { gap: 4px; }
+  .ctrl-btn { padding: 6px; }
+  #speed-btn { min-width: 30px; padding: 4px 7px; }
+  .play-btn { margin: 0 2px; }
+  .player-controls #rewind-btn,
+  .player-controls #forward-btn { display: none; }
+}
+
+/* ---- H. Motion polish: nav, buttons, rows, panels, focus ---------------- */
+.nav-item, .playlist-item {
+  transition: background 0.18s ease, color 0.18s ease,
+              transform 0.18s cubic-bezier(0.2, 0.7, 0.3, 1), padding 0.18s ease;
+}
+.nav-item:hover, .playlist-item:hover { transform: translateX(3px); }
+.nav-item svg, .playlist-item svg {
+  transition: transform 0.2s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+.nav-item:hover svg, .playlist-item:hover svg { transform: scale(1.1); }
+
+.btn-primary, .btn-secondary, .btn-danger {
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease,
+              transform 0.18s cubic-bezier(0.2, 0.7, 0.3, 1), box-shadow 0.18s ease;
+}
+.btn-primary:hover, .btn-secondary:hover, .btn-danger:hover {
+  transform: translateY(-1px);
+}
+.btn-primary:active, .btn-secondary:active, .btn-danger:active {
+  transform: translateY(0) scale(0.97);
+}
+.btn-primary:hover { box-shadow: var(--shadow-md); }
+.btn-secondary:hover {
+  border-color: var(--text-secondary);
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+/* Track rows respond without shifting the table sideways (a translateX here
+   would risk a horizontal scrollbar in #content). */
+.track-row { transition: background 0.16s ease; }
+.track-row .track-cover {
+  transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+.track-row:hover .track-cover { transform: scale(1.1); }
+
+#search {
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+#search:focus {
+  background: var(--bg-hover);
+  box-shadow: 0 0 0 2px var(--accent-dim);
+}
+
+/* Queue panel slides in from the right when JS flips its inline display
+   (toggleQueuePanel sets style.display = 'flex'). */
+#queue-panel:not([style*="none"]) {
+  animation: queue-in 0.28s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+@keyframes queue-in {
+  from { opacity: 0; transform: translateX(18px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* Focus ring for keyboard users — accent is white on dark, black on light,
+   so it stays visible in both themes. */
+:where(button, a, input, select, textarea, [role="button"], [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Slim, themed scrollbar for the scroll area. */
+#content::-webkit-scrollbar { width: 10px; height: 10px; }
+#content::-webkit-scrollbar-track { background: transparent; }
+#content::-webkit-scrollbar-thumb {
+  background: #3a3a3a;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+#content::-webkit-scrollbar-thumb:hover { background: #505050; background-clip: padding-box; }
+body.light-mode #content::-webkit-scrollbar-thumb { background: #c4c4cc; background-clip: padding-box; }
+body.light-mode #content::-webkit-scrollbar-thumb:hover { background: #a8a8b2; background-clip: padding-box; }
+
+/* ---- Reduced motion: the user setting and the OS preference -------------- */
+/* The OS preference is handled with the standard blanket rule so every
+   transition and animation added in G/H is covered too, not just the ones
+   enumerated below. 0.01ms lets the end state apply instantly instead of
+   jumping, which keeps opacity-based entrances from leaving content hidden. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+/* The in-app setting is narrower on purpose: it stops the decorative show
+   (page entrances, card stagger, hero sheen) while leaving direct-control
+   feedback like button presses in place. */
 .anim-disabled #content > *,
 .anim-disabled .home-section,
 .anim-disabled .home-grid > *,
