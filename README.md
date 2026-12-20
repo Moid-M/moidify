@@ -241,6 +241,7 @@ Settings are resolved in this order (highest priority first):
 | `MOIDIFY_MAX_UPLOAD_SIZE` | `2684354560` (2.5 GiB) | Maximum total upload size in bytes |
 | `MOIDIFY_LASTFM_KEY` | *(empty)* | Last.fm API key |
 | `MOIDIFY_LASTFM_SECRET` | *(empty)* | Last.fm shared secret |
+| `MOIDIFY_CORS_ORIGINS` | *(unset)* | Comma/space-separated browser origins allowed to call the API cross-origin. Unset means no CORS headers are sent (same-origin only); native clients are unaffected |
 
 ### Config file
 
@@ -429,6 +430,22 @@ python contrib/discord-presence.py --url http://your-server:8000
 The script polls `/api/player/now-playing` and updates your Discord status via RPC. It requires the `pypresence` package, the Discord desktop app and a Discord application ID (create one at the [Discord Developer Portal](https://discord.com/developers/applications)). This is an optional extra; the server itself does not depend on Python.
 
 ---
+
+## Documentation
+
+Full documentation lives in [`docs/`](docs/):
+
+| Start here | |
+|---|---|
+| [docs/README.md](docs/README.md) | Index plus the **API stability contract** for client authors |
+| [docs/api/](docs/api/) | Endpoint reference (auth, tracks, browse, playlists, streaming, home/player, admin, Last.fm, Subsonic, errors) |
+| [docs/clients.md](docs/clients.md) | Step-by-step guide to writing a native client |
+| [docs/architecture.md](docs/architecture.md) | How the server works internally |
+| [docs/configuration.md](docs/configuration.md) | Environment variables and `config.json` |
+
+The JSON API is the same surface the web frontend uses; third-party
+clients (native apps, other platforms) are explicitly supported and covered
+by the stability contract in `docs/README.md`.
 
 ## Tech Stack
 
