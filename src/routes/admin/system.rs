@@ -146,7 +146,9 @@ fn disk_free_bytes(music_dir: &Path) -> u64 {
             unsafe {
                 let mut buf: libc::statvfs = std::mem::zeroed();
                 if libc::statvfs(cp.as_ptr(), &mut buf) == 0 {
-                    return buf.f_frsize as u64 * buf.f_bavail as u64;
+                    #[allow(clippy::unnecessary_cast)]
+                    let free = buf.f_frsize as u64 * buf.f_bavail as u64;
+                    return free;
                 }
             }
         }

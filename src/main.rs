@@ -94,12 +94,14 @@ async fn shutdown_signal() {
     let terminate = async {
         use tokio::signal::unix::{signal, SignalKind};
         match signal(SignalKind::terminate()) {
-            Ok(mut s) => s.recv().await,
+            Ok(mut s) => {
+                s.recv().await;
+            }
             Err(e) => {
                 tracing::warn!(error = %e, "failed to install SIGTERM handler");
                 std::future::pending::<()>().await;
             }
-        };
+        }
     };
 
     #[cfg(not(unix))]

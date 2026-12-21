@@ -317,7 +317,11 @@ pub fn get_resource_stats(music_dir: &Path) -> Value {
             unsafe {
                 let mut buf: libc::statvfs = std::mem::zeroed();
                 if libc::statvfs(cp.as_ptr(), &mut buf) == 0 {
+                    // fsblkcnt_t is u64 on LP64 but u32 on 32-bit unix; the
+                    // widening cast keeps both correct (a no-op on LP64).
+                    #[allow(clippy::unnecessary_cast)]
                     let total = buf.f_frsize as u64 * buf.f_blocks as u64;
+                    #[allow(clippy::unnecessary_cast)]
                     let free = buf.f_frsize as u64 * buf.f_bavail as u64;
                     disk["total_bytes"] = json!(total);
                     disk["free_bytes"] = json!(free);

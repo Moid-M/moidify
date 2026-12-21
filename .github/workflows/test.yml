@@ -17,7 +17,7 @@ jobs:
       matrix:
         os: [ubuntu-latest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -30,8 +30,26 @@ jobs:
       - name: Format
         run: cargo fmt --all -- --check
 
+      # On failure the clippy output goes to the job summary and is re-emitted
+      # as a single ::error annotation, so the reason is readable from the
+      # public checks API without signing in.
       - name: Clippy
-        run: cargo clippy --all-targets -- -D warnings
+        shell: bash
+        run: |
+          rc=0
+          set -o pipefail
+          cargo clippy --all-targets -- -D warnings 2>&1 | tee clippy.log || rc=$?
+          if [ "$rc" -ne 0 ]; then
+            {
+              echo "### Clippy failed (exit $rc)"
+              echo '```text'
+              cat clippy.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            payload=$(head -c 30000 clippy.log | sed -e 's/%/%25/g' -e 's/\r$//' | awk 'BEGIN{first=1} {if(!first) printf "%%0A"; printf "%s", $0; first=0}')
+            echo "::error title=clippy failed::$payload"
+          fi
+          exit "$rc"
 
       - name: Test
         run: cargo test --no-fail-fast
