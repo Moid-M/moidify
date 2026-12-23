@@ -13,7 +13,9 @@ use sqlx::Row;
 use crate::auth::extractors::{AdminUser, OptionalUser};
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
-use crate::util::{escape_like, normalize};
+use crate::util::{
+    album_key_sql, escape_like, normalize, strip_featured_artist, strip_featured_sql, ALBUM_KEY,
+};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -392,7 +394,10 @@ async fn list_albums(
     // `album, COALESCE(NULLIF(album_artist,''), artist)`; the port
     // regressed to `GROUP BY album`). `artist`/`album_artist` are
     // aggregate-picked so they are deterministic within the group.
-    let rows = sqlx::query(
+    // Phase 9: the grouping key is featured-normalised (util::album_key_sql)
+    // so one "Korn ft. Ice Cube" track no longer splits its album — artist
+    // listings deliberately keep the raw key.
+    let sql = format!(
         r#"SELECT album,
                   COALESCE(MIN(NULLIF(album_artist,'')), MIN(artist)) as artist,
                   MIN(NULLIF(album_artist,'')) as album_artist,
@@ -400,12 +405,14 @@ async fn list_albums(
                   MAX(has_cover) as has_cover, MIN(id) as cover_track_id
            FROM tracks
            WHERE album IS NOT NULL
-           GROUP BY album, COALESCE(NULLIF(album_artist,''), artist)
-           ORDER BY COALESCE(NULLIF(album_artist,''), artist), album"#,
-    )
-    .fetch_all(&app.pool)
-    .await
-    .map_err(|e| AppError::Internal(e.into()))?;
+           GROUP BY album, {key}
+           ORDER BY {key}, album"#,
+        key = album_key_sql()
+    );
+    let rows = sqlx::query(&sql)
+        .fetch_all(&app.pool)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
 
     let albums: Vec<Value> = rows
         .iter()
@@ -488,17 +495,22 @@ async fn list_album_tracks(
     // `artist`, but the port dropped the filter, so clicking one album
     // returned every same-named album in the library too. When `artist` is
     // omitted we keep the name-only fallback (Python does the same).
+    // Phase 9: both sides are featured-normalised, so the merged album row's
+    // artist ("Korn") and the raw tag ("Korn ft. Ice Cube") resolve to the
+    // same album and no track is left behind.
     let rows = if let Some(artist) = q.artist.filter(|a| !a.is_empty()) {
-        sqlx::query(
+        let sql = format!(
             "SELECT * FROM tracks
-             WHERE album = ? AND COALESCE(NULLIF(album_artist,''), artist) = ?
+             WHERE album = ? AND {key} = ?
              ORDER BY COALESCE(disc_number, 1), COALESCE(track_number, 999999), id",
-        )
-        .bind(&q.album)
-        .bind(&artist)
-        .fetch_all(&app.pool)
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?
+            key = album_key_sql()
+        );
+        sqlx::query(&sql)
+            .bind(&q.album)
+            .bind(strip_featured_artist(&artist))
+            .fetch_all(&app.pool)
+            .await
+            .map_err(|e| AppError::Internal(e.into()))?
     } else {
         sqlx::query(
             "SELECT * FROM tracks WHERE album = ?
@@ -645,21 +657,29 @@ async fn home_feed(State(app): State<AppState>, headers: HeaderMap) -> AppResult
     // album_artist) group into several cards whenever the tracks carry
     // different per-track artists — duplicate album cards on the home page.
     // Group by the same identity key the JOIN matches on.
-    let rec_album_rows = sqlx::query(
+    // Phase 9: the key is featured-normalised everywhere (subquery, JOIN and
+    // GROUP BY must agree), so a "Korn ft. Ice Cube" track stays in its
+    // album card.
+    let rec_key = strip_featured_sql(ALBUM_KEY);
+    let rec_key_t = strip_featured_sql("COALESCE(NULLIF(t.album_artist,''), t.artist)");
+    let rec_sql = format!(
         r#"SELECT t.album,
                   COALESCE(MIN(NULLIF(t.album_artist,'')), MIN(t.artist)) as artist,
                   MIN(NULLIF(t.album_artist,'')) as album_artist,
                   COUNT(*) as track_count, MAX(t.has_cover) as has_cover, MIN(t.id) as cover_track_id
            FROM tracks t JOIN (
-               SELECT DISTINCT album, COALESCE(NULLIF(album_artist,''), artist) as artist_key
+               SELECT DISTINCT album, {key} as artist_key
                FROM tracks WHERE album IS NOT NULL
                ORDER BY RANDOM() LIMIT 12
-           ) r ON t.album = r.album AND COALESCE(NULLIF(t.album_artist,''), t.artist) = r.artist_key
-           GROUP BY t.album, COALESCE(NULLIF(t.album_artist,''), t.artist)"#,
-    )
-    .fetch_all(&app.pool)
-    .await
-    .map_err(|e| AppError::Internal(e.into()))?;
+           ) r ON t.album = r.album AND {key_t} = r.artist_key
+           GROUP BY t.album, {key_t}"#,
+        key = rec_key,
+        key_t = rec_key_t
+    );
+    let rec_album_rows = sqlx::query(&rec_sql)
+        .fetch_all(&app.pool)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
     let recommended_albums: Vec<Value> = rec_album_rows
         .iter()
         .map(|r| {

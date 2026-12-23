@@ -74,7 +74,7 @@ curl -s "http://localhost:8000/rest/ping.view?u=YOUR_USERNAME&t=$T&s=$SALT&f=jso
 |---|---|---|
 | Song | Plain database id (decimal string) | `42` |
 | Artist (directory) | `ar_` + first 12 hex chars of `md5(artist_name)` | `ar_899894a0846e` |
-| Album (directory) | `al_` + first 12 hex chars of `md5("{album}_{artist}")` where *artist* = `COALESCE(NULLIF(album_artist,''), artist)` | `al_7f97e0a6bf2d` |
+| Album (directory) | `al_` + first 12 hex chars of `md5("{album}_{artist}")` where *artist* = `MIN(COALESCE(NULLIF(album_artist,''), artist))` over the album's tracks; albums are grouped by the featured-normalised key (featured suffixes stripped — see Browse in `core.md`), so a single id covers the whole album | `al_7f97e0a6bf2d` |
 | Playlist | Plain database id | `7` |
 
 ## Error codes

@@ -18,6 +18,7 @@ use tower_http::services::ServeFile;
 use crate::auth::extractors::DownloadUser;
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
+use crate::util::{album_key_sql, strip_featured_artist};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -523,16 +524,21 @@ async fn download_album(
     Query(q): Query<AlbumQuery>,
 ) -> AppResult<Response> {
     let rows = if let Some(artist) = q.artist.as_deref().filter(|a| !a.is_empty()) {
+        // Phase 9: match on the featured-normalised album-artist key (the
+        // same identity as list_albums) — the raw `artist = ?` missed every
+        // "Korn ft. Ice Cube" track of a "Korn" album download.
+        let sql = format!(
+            "SELECT file_path, disc_number, track_number, title FROM tracks
+             WHERE album = ? AND {key} = ?
+             ORDER BY COALESCE(disc_number, 1), COALESCE(track_number, 999999), id",
+            key = album_key_sql()
+        );
         rows_of(
-            sqlx::query_as(
-                "SELECT file_path, disc_number, track_number, title FROM tracks
-                 WHERE album = ? AND artist = ?
-                 ORDER BY COALESCE(disc_number, 1), COALESCE(track_number, 999999), id",
-            )
-            .bind(&q.album)
-            .bind(artist)
-            .fetch_all(&app.pool)
-            .await,
+            sqlx::query_as(&sql)
+                .bind(&q.album)
+                .bind(strip_featured_artist(artist))
+                .fetch_all(&app.pool)
+                .await,
         )?
     } else {
         rows_of(

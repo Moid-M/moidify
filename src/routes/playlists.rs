@@ -15,6 +15,7 @@ use crate::db::models::User;
 use crate::error::{AppError, AppResult};
 use crate::routes::tracks::row_to_track;
 use crate::state::AppState;
+use crate::util::{strip_featured_artist, strip_featured_sql};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -481,7 +482,10 @@ async fn share_album(
     Json(body): Json<ShareAlbumBody>,
 ) -> AppResult<Json<Value>> {
     let album = body.album.trim().to_string();
-    let artist = normalize_album_artist(&body.artist);
+    // Phase 9: store the featured-normalised album-artist key so a share of
+    // the merged "Korn" album also matches its "Korn ft. Ice Cube" track
+    // (older raw-stored shares are matched by the normalised comparison).
+    let artist = normalize_album_artist(&body.artist).map(|a| strip_featured_artist(&a));
     if album.is_empty() {
         return Err(AppError::BadRequest("Album name required".into()));
     }
@@ -489,16 +493,18 @@ async fn share_album(
     // Phase 3: only the caller's own shares are visible/returned — Python
     // matches on album+artist alone, so anyone could fetch (and learn) the
     // token of a share created by somebody else.
-    let existing: Option<(String,)> = sqlx::query_as(
-        "SELECT token FROM shared_albums WHERE album = ? AND (artist IS ? OR artist = ?) AND user_id = ?",
-    )
-    .bind(&album)
-    .bind(&artist)
-    .bind(&artist)
-    .bind(user.id)
-    .fetch_optional(&app.pool)
-    .await
-    .map_err(|e| AppError::Internal(e.into()))?;
+    let sql = format!(
+        "SELECT token FROM shared_albums WHERE album = ? AND (artist IS ? OR {key} = ?) AND user_id = ?",
+        key = strip_featured_sql("artist")
+    );
+    let existing: Option<(String,)> = sqlx::query_as(&sql)
+        .bind(&album)
+        .bind(&artist)
+        .bind(&artist)
+        .bind(user.id)
+        .fetch_optional(&app.pool)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
     if let Some((token,)) = existing {
         return Ok(Json(json!({ "token": token })));
     }
@@ -536,16 +542,21 @@ async fn get_shared_album(
     // whose per-track artist differs. Use the same identity expression as
     // `list_albums`.
     let tracks = if let Some(ref a) = artist {
-        sqlx::query(
+        // Phase 9: featured-normalise both sides — the stored key (raw for
+        // old shares, normalised for new ones) resolves to every track of
+        // the merged album.
+        let sql = format!(
             "SELECT * FROM tracks
-             WHERE album = ? AND COALESCE(NULLIF(album_artist,''), artist) = ?
+             WHERE album = ? AND {key} = ?
              ORDER BY disc_number, track_number",
-        )
-        .bind(album.as_deref().unwrap_or(""))
-        .bind(a)
-        .fetch_all(&app.pool)
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?
+            key = crate::util::album_key_sql()
+        );
+        sqlx::query(&sql)
+            .bind(album.as_deref().unwrap_or(""))
+            .bind(strip_featured_artist(a))
+            .fetch_all(&app.pool)
+            .await
+            .map_err(|e| AppError::Internal(e.into()))?
     } else {
         sqlx::query("SELECT * FROM tracks WHERE album = ? ORDER BY disc_number, track_number")
             .bind(album.as_deref().unwrap_or(""))
@@ -566,22 +577,24 @@ async fn unshare_album(
     Json(body): Json<ShareAlbumBody>,
 ) -> AppResult<Json<Value>> {
     let album = body.album.trim().to_string();
-    let artist = normalize_album_artist(&body.artist);
+    let artist = normalize_album_artist(&body.artist).map(|a| strip_featured_artist(&a));
     if album.is_empty() {
         return Err(AppError::BadRequest("Album name required".into()));
     }
     // Phase 3: delete only the caller's share — Python's unscoped DELETE let
     // any logged-in user revoke anyone's album share.
-    sqlx::query(
-        "DELETE FROM shared_albums WHERE album = ? AND (artist IS ? OR artist = ?) AND user_id = ?",
-    )
-    .bind(&album)
-    .bind(&artist)
-    .bind(&artist)
-    .bind(user.id)
-    .execute(&app.pool)
-    .await
-    .map_err(|e| AppError::Internal(e.into()))?;
+    let sql = format!(
+        "DELETE FROM shared_albums WHERE album = ? AND (artist IS ? OR {key} = ?) AND user_id = ?",
+        key = strip_featured_sql("artist")
+    );
+    sqlx::query(&sql)
+        .bind(&album)
+        .bind(&artist)
+        .bind(&artist)
+        .bind(user.id)
+        .execute(&app.pool)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -597,18 +610,20 @@ async fn album_share_status(
     Query(q): Query<ShareStatusQuery>,
 ) -> AppResult<Json<Value>> {
     let album = q.album.trim().to_string();
-    let artist = normalize_album_artist(&q.artist);
+    let artist = normalize_album_artist(&q.artist).map(|a| strip_featured_artist(&a));
     // Phase 3: status is per-owner (matches the scoped share/unshare).
-    let row: Option<(String,)> = sqlx::query_as(
-        "SELECT token FROM shared_albums WHERE album = ? AND (artist IS ? OR artist = ?) AND user_id = ?",
-    )
-    .bind(&album)
-    .bind(&artist)
-    .bind(&artist)
-    .bind(user.id)
-    .fetch_optional(&app.pool)
-    .await
-    .map_err(|e| AppError::Internal(e.into()))?;
+    let sql = format!(
+        "SELECT token FROM shared_albums WHERE album = ? AND (artist IS ? OR {key} = ?) AND user_id = ?",
+        key = strip_featured_sql("artist")
+    );
+    let row: Option<(String,)> = sqlx::query_as(&sql)
+        .bind(&album)
+        .bind(&artist)
+        .bind(&artist)
+        .bind(user.id)
+        .fetch_optional(&app.pool)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
     Ok(Json(match row {
         Some((token,)) => json!({ "shared": true, "token": token }),
         None => json!({ "shared": false, "token": null }),

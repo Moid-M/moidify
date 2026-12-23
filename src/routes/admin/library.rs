@@ -14,6 +14,7 @@ use crate::error::{AppError, AppResult};
 use crate::scanner::{extract_metadata, process_file, save_cover};
 use crate::services::lyrics::fetch_from_lrclib;
 use crate::state::{AppState, LyricsScanStatus};
+use crate::util::album_key_sql;
 
 pub fn router() -> Router<AppState> {
     // The upload handlers enforce their own dynamic limits (per-request total
@@ -768,20 +769,25 @@ async fn list_albums(
     State(app): State<AppState>,
     AdminUser(_user): AdminUser,
 ) -> AppResult<Json<Value>> {
-    let rows: Vec<AlbumRow> = sqlx::query_as(
+    // Phase 9: album grouping is featured-normalised (one "Korn ft. Ice
+    // Cube" track no longer splits its album); the displayed artist is
+    // MIN-picked so it stays deterministic inside the merged group.
+    let sql = format!(
         r#"SELECT
            COALESCE(NULLIF(album,''), 'Unknown') as album,
-           COALESCE(NULLIF(album_artist,''), artist, 'Unknown') as artist,
+           COALESCE(MIN(NULLIF(album_artist,'')), MIN(artist), 'Unknown') as artist,
            COUNT(*) as track_count,
            SUM(duration) as total_duration,
            MAX(has_cover) as has_cover
            FROM tracks
-           GROUP BY album, COALESCE(NULLIF(album_artist,''), artist)
-           ORDER BY COALESCE(NULLIF(album_artist,''), artist), album"#,
-    )
-    .fetch_all(&app.pool)
-    .await
-    .map_err(|e| AppError::Internal(e.into()))?;
+           GROUP BY album, {key}
+           ORDER BY {key}, album"#,
+        key = album_key_sql()
+    );
+    let rows: Vec<AlbumRow> = sqlx::query_as(&sql)
+        .fetch_all(&app.pool)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
     let out: Vec<Value> = rows
         .into_iter()
         .map(|(album, artist, track_count, total_duration, has_cover)| {

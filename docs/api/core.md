@@ -249,8 +249,16 @@ durations (< 2 s apart), sorted by title:
 
 ## Browse
 
-Album identity everywhere: **`(album, COALESCE(NULLIF(album_artist,''), artist))`**
-- an album is its title plus its display artist (album artist if set).
+Album identity everywhere: **`(album, featured(COALESCE(NULLIF(album_artist,''), artist)))`**
+- an album is its title plus its display artist (album artist if set);
+- `featured()` strips a featured-artist suffix — `" ft. "`, `" ft "`,
+  `" feat. "`, `" feat "`, `" featuring "` (case-insensitive, first marker
+  wins): `"Korn ft. Ice Cube"` → `"Korn"`. One track tagged with a featured
+  artist therefore stays inside its album instead of splitting it into a
+  second album entry;
+- artist listings (`/api/artists`, artist tracks, artist counts) use the
+  **raw** key on purpose: `"Korn ft. Ice Cube"` remains its own artist
+  entry, and album lookups accept either spelling of the artist.
 
 ### `GET /api/albums`
 

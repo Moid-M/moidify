@@ -19,6 +19,7 @@ use super::response::{error, ok, Elem};
 use super::{respond, Params, SubResult};
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
+use crate::util::{album_key_sql, strip_featured_artist};
 
 const DISTINCT_ARTISTS: &str =
     "SELECT DISTINCT COALESCE(NULLIF(album_artist,''), artist) as artist \
@@ -41,41 +42,69 @@ const ARTIST_SEARCH: &str = "SELECT DISTINCT COALESCE(NULLIF(album_artist,''), a
                               GROUP BY COALESCE(NULLIF(album_artist,''), artist) \
                               ORDER BY COALESCE(NULLIF(album_artist,''), artist) LIMIT ?";
 
-const ARTIST_ALBUMS: &str =
-    "SELECT album, MIN(COALESCE(NULLIF(album_artist,''), artist)) as artist, \
+// Phase 9: album identity is featured-normalised (util::album_key_sql) so a
+// "Korn ft. Ice Cube" track stays inside its "Korn" album. The artist
+// listings above keep the raw key on purpose — the featured artist remains
+// its own artist entry. These are fns (not consts) because the normalised
+// key expression is generated per query.
+fn artist_albums_sql() -> String {
+    format!(
+        "SELECT album, MIN(COALESCE(NULLIF(album_artist,''), artist)) as artist, \
                               COUNT(*) as track_count, MAX(has_cover) as has_cover, \
                               MIN(id) as cover_track_id FROM tracks \
                               WHERE album IS NOT NULL \
-                              GROUP BY album, COALESCE(NULLIF(album_artist,''), artist) \
-                              HAVING MIN(COALESCE(NULLIF(album_artist,''), artist)) = ? \
-                              ORDER BY album";
+                              GROUP BY album, {key} \
+                              HAVING MIN({key}) = ? \
+                              ORDER BY album",
+        key = album_key_sql()
+    )
+}
 
-const ALBUM_GROUPS: &str =
-    "SELECT album, MIN(COALESCE(NULLIF(album_artist,''), artist)) as artist, \
+fn album_groups_sql() -> String {
+    format!(
+        "SELECT album, MIN(COALESCE(NULLIF(album_artist,''), artist)) as artist, \
                              COUNT(*) as track_count, MAX(has_cover) as has_cover, \
                              MIN(id) as cover_track_id, MIN(year) as year, MIN(genre) as genre \
                              FROM tracks WHERE album IS NOT NULL \
-                             GROUP BY album, COALESCE(NULLIF(album_artist,''), artist)";
+                             GROUP BY album, {key}",
+        key = album_key_sql()
+    )
+}
 
-const ALBUM_GROUPS_DIR: &str =
-    "SELECT album, MIN(COALESCE(NULLIF(album_artist,''), artist)) as artist, \
+fn album_groups_dir_sql() -> String {
+    format!(
+        "SELECT album, MIN(COALESCE(NULLIF(album_artist,''), artist)) as artist, \
                                  COUNT(*) as track_count, MAX(has_cover) as has_cover, \
                                  MIN(id) as cover_track_id FROM tracks WHERE album IS NOT NULL \
-                                 GROUP BY album, COALESCE(NULLIF(album_artist,''), artist)";
+                                 GROUP BY album, {key}",
+        key = album_key_sql()
+    )
+}
 
 // Phase 5: albums are identified by (album, album_artist-or-artist) — the
 // port had dropped the second GROUP BY key, so same-titled albums by
 // different artists collapsed into one row and their `al_*` ids collided.
-const ALBUM_TRACKS: &str = "SELECT {cols} FROM tracks \
-                             WHERE album = ? AND COALESCE(NULLIF(album_artist,''), artist) = ? \
-                             ORDER BY COALESCE(disc_number, 1), COALESCE(track_number, 999999), id";
+// Phase 9: the comparison is featured-normalised on both sides (column in
+// SQL, bound parameter via util::strip_featured_artist).
+fn album_tracks_sql() -> String {
+    format!(
+        "SELECT {{cols}} FROM tracks \
+                             WHERE album = ? AND {key} = ? \
+                             ORDER BY COALESCE(disc_number, 1), COALESCE(track_number, 999999), id",
+        key = album_key_sql()
+    )
+}
 
-const ALBUM_SEARCH: &str =
-    "SELECT album, MIN(COALESCE(NULLIF(album_artist,''), artist)) as artist, \
+fn album_search_sql() -> String {
+    format!(
+        "SELECT album, MIN(COALESCE(NULLIF(album_artist,''), artist)) as artist, \
                              COUNT(*) as track_count, MAX(has_cover) as has_cover, \
                              MIN(id) as cover_track_id FROM tracks WHERE album LIKE ? \
-                             GROUP BY album, COALESCE(NULLIF(album_artist,''), artist) \
-                             ORDER BY album LIMIT ?";
+                             GROUP BY album, {key} \
+                             ORDER BY album LIMIT ?",
+        key = album_key_sql()
+    )
+}
 
 const SONG_SEARCH: &str = "SELECT {cols} FROM tracks \
                             WHERE title LIKE ? OR artist LIKE ? OR album LIKE ? \
@@ -156,7 +185,11 @@ pub async fn get_artist(State(app): State<AppState>, Query(q): Query<Params>) ->
         return Ok(respond(&q, error(70, "Artist not found")));
     };
 
-    let albums = fetch_albums(&app.pool, sqlx::query(ARTIST_ALBUMS).bind(&name)).await?;
+    let albums = fetch_albums(
+        &app.pool,
+        sqlx::query(&artist_albums_sql()).bind(strip_featured_artist(&name)),
+    )
+    .await?;
 
     let mut artist_elem = Elem::new("artist")
         .attr("id", id)
@@ -174,7 +207,7 @@ pub async fn get_album(State(app): State<AppState>, Query(q): Query<Params>) -> 
     let id = q.require_id()?;
     let _user = auth::require(&app, &q).await?;
 
-    let albums = fetch_albums(&app.pool, sqlx::query(ALBUM_GROUPS)).await?;
+    let albums = fetch_albums(&app.pool, sqlx::query(&album_groups_sql())).await?;
     let target = albums.iter().find(|a| {
         a.id() == id
             || a.cover_track_id
@@ -188,9 +221,9 @@ pub async fn get_album(State(app): State<AppState>, Query(q): Query<Params>) -> 
 
     let tracks = fetch_tracks(
         &app.pool,
-        sqlx::query(&ALBUM_TRACKS.replace("{cols}", TRACK_COLS))
+        sqlx::query(&album_tracks_sql().replace("{cols}", TRACK_COLS))
             .bind(target.album.clone())
-            .bind(target.artist.clone()),
+            .bind(target.artist.clone().map(|a| strip_featured_artist(&a))),
     )
     .await?;
 
@@ -247,13 +280,13 @@ pub async fn get_music_directory(
     let _user = auth::require(&app, &q).await?;
 
     // Album id?
-    let albums = fetch_albums(&app.pool, sqlx::query(ALBUM_GROUPS_DIR)).await?;
+    let albums = fetch_albums(&app.pool, sqlx::query(&album_groups_dir_sql())).await?;
     if let Some(target) = albums.iter().find(|a| a.id() == id) {
         let tracks = fetch_tracks(
             &app.pool,
-            sqlx::query(&ALBUM_TRACKS.replace("{cols}", TRACK_COLS))
+            sqlx::query(&album_tracks_sql().replace("{cols}", TRACK_COLS))
                 .bind(target.album.clone())
-                .bind(target.artist.clone()),
+                .bind(target.artist.clone().map(|a| strip_featured_artist(&a))),
         )
         .await?;
         let mut directory = Elem::new("directory")
@@ -268,7 +301,11 @@ pub async fn get_music_directory(
     // Artist id?
     let names = fetch_artists_raw(&app, DISTINCT_ARTISTS).await?;
     if let Some(name) = names.into_iter().find(|n| artist_id(n) == id) {
-        let albums = fetch_albums(&app.pool, sqlx::query(ARTIST_ALBUMS).bind(&name)).await?;
+        let albums = fetch_albums(
+            &app.pool,
+            sqlx::query(&artist_albums_sql()).bind(strip_featured_artist(&name)),
+        )
+        .await?;
         let mut directory = Elem::new("directory").attr("id", id).attr("name", &name);
         for album in &albums {
             directory = directory.with(album.directory_child(id));
@@ -300,7 +337,9 @@ pub async fn search3(State(app): State<AppState>, Query(q): Query<Params>) -> Su
     .await?;
     let albums = fetch_albums(
         &app.pool,
-        sqlx::query(ALBUM_SEARCH).bind(&like).bind(album_count),
+        sqlx::query(&album_search_sql())
+            .bind(&like)
+            .bind(album_count),
     )
     .await?;
     let song_sql = SONG_SEARCH.replace("{cols}", TRACK_COLS);
@@ -335,20 +374,24 @@ pub async fn get_album_list2(State(app): State<AppState>, Query(q): Query<Params
     let size = q.int_param(q.size.as_deref(), 50);
     let offset = q.int_param(q.offset.as_deref(), 0);
     let order = match q.list_type.as_deref().unwrap_or("random") {
-        "newest" | "recent" => "ORDER BY created_at DESC",
-        "alphabeticalByName" => "ORDER BY album",
+        "newest" | "recent" => "ORDER BY created_at DESC".to_string(),
+        "alphabeticalByName" => "ORDER BY album".to_string(),
         // Phase 5: sort by the *displayed* artist — bare `ORDER BY artist`
         // resolved to the raw `tracks.artist` column, not the aggregate.
-        "alphabeticalByArtist" => "ORDER BY MIN(COALESCE(NULLIF(album_artist,''), artist))",
-        "frequent" => "ORDER BY play_count DESC",
-        _ => "ORDER BY RANDOM()",
+        // Phase 9: sort by the featured-normalised key so a merged album
+        // orders with its base artist.
+        "alphabeticalByArtist" => format!("ORDER BY MIN({key})", key = album_key_sql()),
+        "frequent" => "ORDER BY play_count DESC".to_string(),
+        _ => "ORDER BY RANDOM()".to_string(),
     };
     let sql = format!(
         "SELECT album, MIN(COALESCE(NULLIF(album_artist,''), artist)) as artist, \
          COUNT(*) as track_count, MAX(has_cover) as has_cover, MIN(id) as cover_track_id \
          FROM tracks WHERE album IS NOT NULL \
-         GROUP BY album, COALESCE(NULLIF(album_artist,''), artist) \
-         {order} LIMIT ? OFFSET ?"
+         GROUP BY album, {key} \
+         {order} LIMIT ? OFFSET ?",
+        key = album_key_sql(),
+        order = order
     );
     let albums = fetch_albums(&app.pool, sqlx::query(&sql).bind(size).bind(offset)).await?;
 

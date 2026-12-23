@@ -11,6 +11,7 @@ use crate::auth::extractors::AdminUser;
 use crate::error::{AppError, AppResult};
 use crate::services::resources::{get_resource_stats, walk_music_dir};
 use crate::state::AppState;
+use crate::util::album_key_sql;
 
 /// Row shape for the top-tracks query (clippy type_complexity).
 type TopTrackRow = (
@@ -46,9 +47,13 @@ async fn stats(State(app): State<AppState>, AdminUser(_user): AdminUser) -> AppR
     .fetch_one(&app.pool)
     .await
     .map_err(|e| AppError::Internal(e.into()))?;
-    let (albums,): (i64,) = sqlx::query_as(
-        "SELECT COUNT(*) FROM (SELECT DISTINCT album, COALESCE(NULLIF(album_artist,''), artist) FROM tracks WHERE album IS NOT NULL)",
-    )
+    // Phase 9: album count uses the featured-normalised identity so a
+    // split-prone "Korn ft. Ice Cube" track doesn't inflate the stat
+    // (the artist count above intentionally keeps the raw key).
+    let (albums,): (i64,) = sqlx::query_as(&format!(
+        "SELECT COUNT(*) FROM (SELECT DISTINCT album, {key} FROM tracks WHERE album IS NOT NULL)",
+        key = album_key_sql()
+    ))
     .fetch_one(&app.pool)
     .await
     .map_err(|e| AppError::Internal(e.into()))?;
@@ -232,15 +237,20 @@ async fn play_stats(
     .await
     .map_err(|e| AppError::Internal(e.into()))?;
 
-    let top_albums: Vec<(Option<String>, Option<String>, Option<i64>)> = sqlx::query_as(
-        r#"SELECT album, COALESCE(NULLIF(album_artist,''), artist) as artist, COALESCE(SUM(play_count),0) as play_count
+    // Phase 9: top albums group by the featured-normalised key (one album
+    // card, aggregated plays); artist stays MIN-picked for determinism.
+    let top_album_sql = format!(
+        r#"SELECT album, MIN(COALESCE(NULLIF(album_artist,''), artist)) as artist, COALESCE(SUM(play_count),0) as play_count
            FROM tracks WHERE album IS NOT NULL
-           GROUP BY album, COALESCE(NULLIF(album_artist,''), artist)
+           GROUP BY album, {key}
            ORDER BY play_count DESC LIMIT 10"#,
-    )
-    .fetch_all(&app.pool)
-    .await
-    .map_err(|e| AppError::Internal(e.into()))?;
+        key = album_key_sql()
+    );
+    let top_albums: Vec<(Option<String>, Option<String>, Option<i64>)> =
+        sqlx::query_as(&top_album_sql)
+            .fetch_all(&app.pool)
+            .await
+            .map_err(|e| AppError::Internal(e.into()))?;
 
     // duration is REAL → SUM is REAL or NULL (empty) — Python round(0,1)
     // yields the int 0, otherwise a float.
