@@ -24,7 +24,7 @@
   </p>
   <p align="center">
     <img src="https://img.shields.io/badge/rust-stable-orange?style=flat-square&logo=rust">
-    <img src="https://img.shields.io/badge/version-3.0.0-blue?style=flat-square">
+    <img src="https://img.shields.io/badge/version-3.1.0-blue?style=flat-square">
     <img src="https://img.shields.io/badge/license-MIT-green?style=flat-square">
     <img src="https://img.shields.io/badge/platform-linux-lightgrey?style=flat-square">
   </p>
@@ -116,19 +116,31 @@ The chosen quality is remembered per browser (Settings > Stream Quality).
 curl -sSL https://raw.githubusercontent.com/Moid-M/moidify/main/install.sh | sudo bash
 ```
 
+The installer asks `Do you want to compile the app from source? [no]` -
+press Enter to take the default, which downloads the **precompiled
+binary** for your machine: no build tools, no rustup, no long compile
+(a Raspberry Pi would grind for a long time otherwise). Answer `y` to
+build from source instead. Both choices are also available as flags for
+non-interactive runs:
+
+```bash
+curl -sSL https://raw.githubusercontent.com/Moid-M/moidify/main/install.sh | sudo bash -s -- --from-source
+curl -sSL https://raw.githubusercontent.com/Moid-M/moidify/main/install.sh | sudo bash -s -- --precompiled
+```
+
 <details>
 <summary><b>What the installer does (14 steps)</b></summary>
 <br>
 
 | Step | What happens |
 |---|---|
-| 1 | Checks preconditions: root, internet access, distro detection (`apt`/`dnf`/`pacman`/`zypper`/`apk`), reinstall guard |
-| 2 | Installs build tools and base packages (build-essential/gcc, curl, git, rsync, ca-certificates) |
-| 3 | Installs rustup (minimal profile, stable toolchain) if `cargo` is missing |
+| 1 | Checks preconditions: root, internet access, distro detection (`apt`/`dnf`/`pacman`/`zypper`/`apk`), reinstall guard; in precompiled mode it resolves the latest release before anything is installed |
+| 2 | Installs base packages (curl, git, rsync, ca-certificates) plus build tools (build-essential/gcc) only when compiling |
+| 3 | Installs rustup (minimal profile, stable toolchain) only when compiling from source |
 | 4 | Creates the `moidify` system user (no login shell, no home) |
 | 5 | Prepares `/opt/moidify`, `/var/lib/moidify` and `/etc/moidify`, plus the music folder |
-| 6 | Fetches the sources: local copy, shallow git clone, or release tarball |
-| 7 | Builds the server: `cargo build --release --locked` |
+| 6 | Fetches the sources: local copy, shallow git clone, or release tarball - in precompiled mode pinned to the same release tag as the binary, so frontend and server always match |
+| 7 | Downloads the precompiled server binary (SHA-256 verified) or, when compiling, builds it with `cargo build --release --locked` |
 | 8 | Installs the binary, `static/`, `version.txt`, the `moidify` CLI and `moidify-commands/` |
 | 9 | Installs `ffmpeg` (transcoded stream qualities) |
 | 10 | Installs `yt-dlp` (distro package, otherwise the official standalone binary) |
@@ -140,6 +152,31 @@ curl -sSL https://raw.githubusercontent.com/Moid-M/moidify/main/install.sh | sud
 The admin account is created afterwards in the browser setup wizard at `/setup`, not by the installer.
 
 </details>
+
+### Precompiled releases
+
+Every version tag publishes binaries on the
+[Releases page](https://github.com/Moid-M/moidify/releases):
+
+| File | Platform |
+|---|---|
+| `moidify-linux-x86_64` | Linux x86_64 (static build, any distro) |
+| `moidify-linux-aarch64` | Linux ARM64 (Raspberry Pi 3/4/5 with a 64-bit OS) |
+| `moidify-linux-armv7` | Linux ARMv7 (32-bit Raspberry Pi OS) |
+| `moidify-windows-x86_64.exe` | Windows 10/11 x64 |
+| `SHA256SUMS.txt` | SHA-256 checksums for all files |
+
+The Linux binaries are static musl builds, so they run on older
+Debian/Ubuntu releases without a glibc version check. The installer and
+`moidify update` download the matching file automatically and verify its
+checksum; architectures without a precompiled binary are told to re-run
+with `--from-source`.
+
+`moidify update` behaves the same way: it asks the same question
+(default: no) and downloads the latest release, with the binary and the
+frontend files coming from the same tag. `moidify update --from-source`
+keeps the old behaviour of pulling a git branch and rebuilding on the
+machine, and `--branch dev` implies it.
 
 > [!TIP]
 > After installation, open `http://your-server-ip:8000` in a browser. If no admin account exists yet, you will be guided through the setup wizard at `/setup`. Drop music into the music folder - the server watches the directory and picks up new files automatically.

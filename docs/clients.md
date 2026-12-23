@@ -20,7 +20,7 @@ covered by the same stability contract.
 
 ```bash
 curl -s http://localhost:8000/health          # {"status":"ok"}
-curl -s http://localhost:8000/api/version     # {"version":"3.0.0"}
+curl -s http://localhost:8000/api/version     # {"version":"3.1.0"}
 ```
 
 `GET /health` is unauthenticated and cheap - use it as your liveness probe.

@@ -16,12 +16,17 @@ YT_DLP_URL="https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
 # ─── Parse flags ─────────────────────────────────────────────────────────────
 VERBOSE=false
 CLI_MUSIC_DIR=""
+# "" = ask the user (default: precompiled), "source" / "precompiled" = forced
+# by --from-source / --precompiled.
+FORCE_MODE=""
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -v|--verbose) VERBOSE=true; shift ;;
     --music-dir) CLI_MUSIC_DIR="$2"; shift 2 ;;
     --music-dir=*) CLI_MUSIC_DIR="${1#*=}"; shift ;;
+    --from-source) FORCE_MODE="source"; shift ;;
+    --precompiled) FORCE_MODE="precompiled"; shift ;;
     *) shift ;;
   esac
 done
@@ -114,6 +119,76 @@ _json_file_get() {
   printf '%s' "${v:-$def}"
 }
 
+# Map this machine to a release asset name (see .github/workflows/release.yml;
+# asset names are stable across releases, so releases/latest/download works).
+RELEASE_ASSET=""
+_detect_release_asset() {
+  case "$(uname -m)" in
+    x86_64)               RELEASE_ASSET="moidify-linux-x86_64" ;;
+    aarch64)              RELEASE_ASSET="moidify-linux-aarch64" ;;
+    armv7l|armv7|armv8l)  RELEASE_ASSET="moidify-linux-armv7" ;;
+    *)                    RELEASE_ASSET="" ;;
+  esac
+}
+
+# Resolve the latest published release tag (RELEASE_TAG) without any API
+# call: /releases/latest redirects straight to /releases/tag/<tag>.
+RELEASE_TAG=""
+_resolve_latest_release() {
+  local tag
+  tag="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "${REPO_URL}/releases/latest" 2>/dev/null | sed 's#.*/tag/##' || true)"
+  if [[ -z "$tag" || "$tag" == *"/"* || "$tag" == *" "* ]]; then
+    return 1
+  fi
+  RELEASE_TAG="$tag"
+}
+
+# Download the precompiled server for this machine and verify it against
+# the release's SHA256SUMS.txt. Never falls back to a source build on
+# failure - the caller reports an actionable error instead, so a failed
+# download can never turn into an hour-long surprise compile.
+_fetch_release_binary() {
+  local dest="$1" dir sums
+  dir="$(dirname "$dest")"
+  if [[ -z "$RELEASE_TAG" ]] && ! _resolve_latest_release; then
+    err "No published release found at ${REPO_URL}/releases."
+    err "Compile instead: re-run with --from-source (or answer 'y' to the prompt)."
+    return 1
+  fi
+  info "Downloading ${RELEASE_ASSET} (${RELEASE_TAG})"
+  if ! curl -fL --retry 3 --connect-timeout 10 -o "$dest" \
+      "${REPO_URL}/releases/download/${RELEASE_TAG}/${RELEASE_ASSET}"; then
+    err "Download failed: ${REPO_URL}/releases/download/${RELEASE_TAG}/${RELEASE_ASSET}"
+    err "Check your connection and retry, or compile with --from-source."
+    rm -f "$dest"
+    return 1
+  fi
+  sums="$dir/SHA256SUMS.txt"
+  if curl -fsSL --retry 3 -o "$sums" \
+      "${REPO_URL}/releases/download/${RELEASE_TAG}/SHA256SUMS.txt"; then
+    if command -v sha256sum >/dev/null 2>&1; then
+      if ! (cd "$dir" && grep -F "  ${RELEASE_ASSET}" SHA256SUMS.txt | sha256sum -c - >/dev/null 2>&1); then
+        err "Checksum verification failed for ${RELEASE_ASSET} - discarding it."
+        rm -f "$dest" "$sums"
+        return 1
+      fi
+      ok "Checksum verified."
+    else
+      warn "sha256sum not found - skipping checksum verification."
+    fi
+    rm -f "$sums"
+  else
+    warn "Could not download SHA256SUMS.txt - skipping checksum verification."
+  fi
+  chmod 755 "$dest"
+}
+
+# Fail fast before any prompt or system change.
+if [[ $EUID -ne 0 ]]; then
+  err "This installer must be run as root (sudo)."
+  exit 1
+fi
+
 cleanup() {
   if [[ -n "${TMPDIR:-}" && "${TMPDIR:-}" != "$SCRIPT_DIR" ]]; then
     rm -rf "$TMPDIR"
@@ -134,10 +209,35 @@ echo -e "${CYAN}  ${NC}             ${BOLD}MOIDIFY INSTALLER${NC}             ${
 echo -e "${CYAN}  ============================================${NC}"
 echo -e "     ${DIM}Your music. Anywhere. No strings attached.${NC}"
 
+# ─── Installation mode ─────────────────────────────────────────────────────────
+# Precompiled is the default: the release binary for this architecture -
+# no build tools, no rustup, no long compile (a Raspberry Pi would grind
+# for a long time otherwise). "y" or --from-source keeps the old flow:
+# fetch the Rust toolchain and build the server on this machine.
+if [[ -z "$FORCE_MODE" ]]; then
+  if _confirm "Do you want to compile the app from source?" "no"; then
+    FORCE_MODE="source"
+  else
+    FORCE_MODE="precompiled"
+  fi
+fi
+COMPILE_FROM_SOURCE=false
+if [[ "$FORCE_MODE" == "source" ]]; then
+  COMPILE_FROM_SOURCE=true
+  echo -e "     ${CYAN}::${NC} Mode: compile from source."
+else
+  echo -e "     ${CYAN}::${NC} Mode: precompiled binary (default)."
+fi
+
 # ─── Trust preamble ────────────────────────────────────────────────────────────
 echo -e "  ${BOLD}This installer will:${NC}"
-echo -e "    ${DIM}-${NC} install build tools and runtime dependencies (gcc, ffmpeg, yt-dlp)"
-echo -e "    ${DIM}-${NC} download Moidify and compile the Rust server into ${BOLD}${APP_DIR}${NC}"
+if $COMPILE_FROM_SOURCE; then
+  echo -e "    ${DIM}-${NC} install build tools and runtime dependencies (gcc, ffmpeg, yt-dlp)"
+  echo -e "    ${DIM}-${NC} download Moidify and compile the Rust server into ${BOLD}${APP_DIR}${NC}"
+else
+  echo -e "    ${DIM}-${NC} install runtime dependencies (ffmpeg, yt-dlp)"
+  echo -e "    ${DIM}-${NC} download the precompiled Moidify server for $(uname -m) into ${BOLD}${APP_DIR}${NC}"
+fi
 echo -e "    ${DIM}-${NC} create a '${SERVICE_USER}' service user + systemd service"
 echo -e "  ${DIM}Open source - review the code at ${REPO_URL}${NC}"
 echo ""
@@ -146,11 +246,6 @@ echo ""
 
 # ─── Step 1: preconditions ─────────────────────────────────────────────────────
 step "Checking preconditions"
-
-if [[ $EUID -ne 0 ]]; then
-  err "This installer must be run as root (sudo)."
-  exit 1
-fi
 
 # Idempotency guard - don't silently clobber an existing install
 REINSTALL=false
@@ -178,6 +273,18 @@ if ! _check_connectivity; then
 fi
 ok "Internet connection: ok"
 
+# Precompiled mode: resolve the release early so an unpublished release
+# fails here, before any package is installed or file is written.
+if ! $COMPILE_FROM_SOURCE; then
+  if _resolve_latest_release; then
+    ok "Latest release: ${RELEASE_TAG}"
+  else
+    err "No published precompiled release found at ${REPO_URL}/releases."
+    err "Install from source instead: re-run with --from-source (or answer 'y')."
+    exit 1
+  fi
+fi
+
 # ─── Detect distro ─────────────────────────────────────────────────────────────
 PKG_MANAGER=""
 INSTALL_CMD=""
@@ -196,14 +303,20 @@ ok "Running as root; package manager: ${PKG_MANAGER:-none detected}"
 
 # ─── Step 2: system dependencies ───────────────────────────────────────────────
 step "Installing system dependencies"
-case "$PKG_MANAGER" in
-  apt)    PKG_LIST="build-essential curl git rsync ca-certificates" ;;
-  dnf)    PKG_LIST="gcc make curl git rsync ca-certificates" ;;
-  pacman) PKG_LIST="base-devel curl git rsync ca-certificates" ;;
-  zypper) PKG_LIST="gcc make curl git rsync ca-certificates" ;;
-  apk)    PKG_LIST="build-base curl git rsync ca-certificates" ;;
-  *)      PKG_LIST="" ;;
-esac
+# Build tools are only needed when compiling; the precompiled path just
+# needs the fetchers (curl, git, rsync) and certificates.
+if $COMPILE_FROM_SOURCE; then
+  case "$PKG_MANAGER" in
+    apt)    PKG_LIST="build-essential curl git rsync ca-certificates" ;;
+    dnf)    PKG_LIST="gcc make curl git rsync ca-certificates" ;;
+    pacman) PKG_LIST="base-devel curl git rsync ca-certificates" ;;
+    zypper) PKG_LIST="gcc make curl git rsync ca-certificates" ;;
+    apk)    PKG_LIST="build-base curl git rsync ca-certificates" ;;
+    *)      PKG_LIST="" ;;
+  esac
+else
+  PKG_LIST="curl git rsync ca-certificates"
+fi
 
 if [[ -n "$PKG_MANAGER" && -n "$PKG_LIST" ]]; then
   if [[ "$PKG_MANAGER" == "apt" ]]; then
@@ -220,25 +333,29 @@ else
 fi
 
 # ─── Step 3: Rust toolchain ────────────────────────────────────────────────────
-step "Checking Rust toolchain"
-if ! command -v cargo &>/dev/null; then
-  info "cargo not found - installing rustup (minimal profile)"
-  if ! run_cmd "Installing Rust" \
-      bash -c 'curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable'; then
-    err "Rust installation failed. Install it manually: https://rustup.rs"
+if $COMPILE_FROM_SOURCE; then
+  step "Checking Rust toolchain"
+  if ! command -v cargo &>/dev/null; then
+    info "cargo not found - installing rustup (minimal profile)"
+    if ! run_cmd "Installing Rust" \
+        bash -c 'curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable'; then
+      err "Rust installation failed. Install it manually: https://rustup.rs"
+      exit 1
+    fi
+  fi
+  # rustup installs into ~/.cargo; root's shell has no cargo env by default.
+  if ! command -v cargo &>/dev/null && [[ -f "$HOME/.cargo/env" ]]; then
+    # shellcheck disable=SC1091
+    source "$HOME/.cargo/env"
+  fi
+  if ! command -v cargo &>/dev/null; then
+    err "cargo still not on PATH after installing rustup."
     exit 1
   fi
+  ok "$(cargo --version)"
+else
+  info "Precompiled mode - no Rust toolchain needed."
 fi
-# rustup installs into ~/.cargo; root's shell has no cargo env by default.
-if ! command -v cargo &>/dev/null && [[ -f "$HOME/.cargo/env" ]]; then
-  # shellcheck disable=SC1091
-  source "$HOME/.cargo/env"
-fi
-if ! command -v cargo &>/dev/null; then
-  err "cargo still not on PATH after installing rustup."
-  exit 1
-fi
-ok "$(cargo --version)"
 
 # ─── Step 4: service user ──────────────────────────────────────────────────────
 step "Creating service user"
@@ -267,6 +384,17 @@ step "Fetching application sources"
 TMPDIR=$(mktemp -d)
 VERSION=""
 
+# Precompiled installs ship the binary and the frontend/CLI files from the
+# SAME release tag - mixing main-branch statics with an older release binary
+# (or the reverse) is exactly the mismatch that bites during rollouts.
+# Source installs keep tracking main as before.
+SOURCE_REF_TYPE="heads"
+SOURCE_REF_NAME="main"
+if ! $COMPILE_FROM_SOURCE; then
+  SOURCE_REF_TYPE="tags"
+  SOURCE_REF_NAME="$RELEASE_TAG"
+fi
+
 if [[ -f "$SCRIPT_DIR/Cargo.toml" ]]; then
   info "Using local source files from $SCRIPT_DIR"
   if command -v rsync &>/dev/null; then
@@ -282,14 +410,14 @@ else
     err "Cannot reach GitHub - check your internet connection and try again."
     exit 1
   fi
-  info "Source: ${BOLD}${REPO_URL}${NC}  (branch: ${BOLD}main${NC})"
+  info "Source: ${BOLD}${REPO_URL}${NC}  (${BOLD}${SOURCE_REF_TYPE}/${SOURCE_REF_NAME}${NC})"
 
   FETCHED=false
 
   # Preferred: shallow git clone (shows progress)
   if command -v git &>/dev/null; then
     printf "     ${GREY}..${NC} Cloning repository (shallow)...\n"
-    if git clone --depth 1 --progress "$GIT_REPO_URL" "$TMPDIR/repo" 2>&1 | cat; then
+    if git clone --depth 1 --branch "$SOURCE_REF_NAME" --progress "$GIT_REPO_URL" "$TMPDIR/repo" 2>&1 | cat; then
       if [[ -f "$TMPDIR/repo/Cargo.toml" ]]; then
         rm -rf "$TMPDIR/repo/.git"
         cp -r "$TMPDIR/repo"/* "$TMPDIR/" 2>/dev/null || true
@@ -306,13 +434,13 @@ else
   if [[ "$FETCHED" != "true" ]]; then
     printf "     ${GREY}..${NC} Downloading source archive...\n"
     ARCHIVE="$TMPDIR/moidify.tar.gz"
-    if curl -fL# -o "$ARCHIVE" "${REPO_URL}/archive/refs/heads/main.tar.gz" 2>&1; then
+    if curl -fL# -o "$ARCHIVE" "${REPO_URL}/archive/refs/${SOURCE_REF_TYPE}/${SOURCE_REF_NAME}.tar.gz" 2>&1; then
       if tar -xzf "$ARCHIVE" -C "$TMPDIR" --strip-components=1 2>/dev/null; then
         rm -f "$ARCHIVE"
         FETCHED=true
       fi
     elif command -v wget &>/dev/null; then
-      wget -q --show-progress -O "$ARCHIVE" "${REPO_URL}/archive/refs/heads/main.tar.gz" 2>&1
+      wget -q --show-progress -O "$ARCHIVE" "${REPO_URL}/archive/refs/${SOURCE_REF_TYPE}/${SOURCE_REF_NAME}.tar.gz" 2>&1
       if tar -xzf "$ARCHIVE" -C "$TMPDIR" --strip-components=1 2>/dev/null; then
         rm -f "$ARCHIVE"
         FETCHED=true
@@ -333,21 +461,37 @@ fi
 VERSION=$(cat "$TMPDIR/version.txt" 2>/dev/null || echo "unknown")
 ok "Sources ready (v$VERSION)"
 
-# ─── Step 7: build ─────────────────────────────────────────────────────────────
-step "Building the Rust server (release)"
-if run_cmd "Compiling moidify-server" \
-    bash -c "cd '$TMPDIR' && cargo build --release --locked"; then
-  ok "Build finished."
+# ─── Step 7: server binary ─────────────────────────────────────────────────────
+SERVER_BIN=""
+if $COMPILE_FROM_SOURCE; then
+  step "Building the Rust server (release)"
+  if run_cmd "Compiling moidify-server" \
+      bash -c "cd '$TMPDIR' && cargo build --release --locked"; then
+    ok "Build finished."
+  else
+    err "Build failed. Re-run with --verbose to see the compiler output."
+    err "A full log was written to ${LOGFILE}."
+    exit 1
+  fi
+  SERVER_BIN="$TMPDIR/target/release/moidify-server"
 else
-  err "Build failed. Re-run with --verbose to see the compiler output."
-  err "A full log was written to ${LOGFILE}."
-  exit 1
+  step "Downloading the precompiled server binary"
+  _detect_release_asset
+  if [[ -z "$RELEASE_ASSET" ]]; then
+    err "No precompiled binary for architecture '$(uname -m)'."
+    err "Compile from source instead: re-run with --from-source (or answer 'y')."
+    exit 1
+  fi
+  if ! _fetch_release_binary "$TMPDIR/moidify-server"; then
+    exit 1
+  fi
+  ok "Server binary ready (${RELEASE_TAG})."
 fi
 
 # ─── Step 8: install files ─────────────────────────────────────────────────────
 step "Installing application files"
 run_cmd "Installing binary" \
-  install -m 755 "$TMPDIR/target/release/moidify-server" "$APP_DIR/moidify-server"
+  install -m 755 "$SERVER_BIN" "$APP_DIR/moidify-server"
 run_cmd "Installing frontend" bash -c "rm -rf '$APP_DIR/static' && cp -r '$TMPDIR/static' '$APP_DIR/static'"
 [[ -f "$TMPDIR/version.txt" ]] && cp "$TMPDIR/version.txt" "$APP_DIR/version.txt"
 # CLI + its per-command scripts (the wrapper looks in /opt/moidify/moidify-commands)

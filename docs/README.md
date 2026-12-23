@@ -30,8 +30,8 @@ scrape them.
 This section is the promise client authors may rely on. It applies to
 everything documented in `api/`.
 
-**Server version:** `3.0.0` (`version.txt`, `Cargo.toml`, and
-`GET /api/version` -> `{"version": "3.0.0"}`).
+**Server version:** `3.1.0` (`version.txt`, `Cargo.toml`, and
+`GET /api/version` -> `{"version": "3.1.0"}`).
 
 ### What will not change within a major version
 

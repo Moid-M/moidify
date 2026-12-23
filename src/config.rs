@@ -184,7 +184,7 @@ impl Config {
         Ok(())
     }
 
-    /// App version from `version.txt` (fallback "3.0.0").
+    /// App version from `version.txt` (fallback "3.1.0").
     ///
     /// Phase 5: `version.txt` is the single source of truth for the value
     /// exposed by `/api/version`; the `version_txt_matches_cargo` test keeps
@@ -196,7 +196,7 @@ impl Config {
             .ok()
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "3.0.0".to_string())
+            .unwrap_or_else(|| "3.1.0".to_string())
     }
 }
 

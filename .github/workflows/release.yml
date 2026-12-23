@@ -1,0 +1,217 @@
+name: Release
+
+# Publishes precompiled binaries as a GitHub Release when a version tag
+# (v*) is pushed. install.sh/update.sh download the assets via
+# `releases/latest/download/<asset>`, so asset names must stay stable
+# across releases - never put the version in an asset name.
+#
+# workflow_dispatch builds everything but skips the publish job, so the
+# pipeline can be tested without creating a release.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Gate (fmt, clippy, test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --no-fail-fast
+
+      # A tag must point at the version its sources claim, otherwise the
+      # installer would report a version that does not match the release.
+      - name: Tag matches Cargo.toml
+        if: github.ref_type == 'tag'
+        run: |
+          ver=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)"/\1/')
+          if [[ "v${ver}" != "${GITHUB_REF_NAME}" ]]; then
+            echo "::error title=tag/version mismatch::tag ${GITHUB_REF_NAME} but Cargo.toml says ${ver}"
+            exit 1
+          fi
+
+  build:
+    name: Build (${{ matrix.asset }})
+    needs: test
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Static musl builds: no glibc version requirement, so the binary
+          # runs on old Debian/Ubuntu releases and Raspberry Pi OS alike.
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            asset: moidify-linux-x86_64
+            cross: false
+          - os: ubuntu-latest
+            target: aarch64-unknown-linux-musl
+            asset: moidify-linux-aarch64
+            cross: true
+          - os: ubuntu-latest
+            target: armv7-unknown-linux-musleabihf
+            asset: moidify-linux-armv7
+            cross: true
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            asset: moidify-windows-x86_64.exe
+            cross: false
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Install musl toolchain
+        if: matrix.cross == false && runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+      # zig provides the cross linker + C toolchain for the ARM musl
+      # targets without Docker (pip installs into a venv because the
+      # runners are PEP 668 "externally managed").
+      - name: Install cargo-zigbuild
+        if: matrix.cross
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zigvenv"
+          "$RUNNER_TEMP/zigvenv/bin/pip" install cargo-zigbuild ziglang
+          # The ziglang PyPI package ships the compiler as a Python module,
+          # not a `zig` executable - expose one for cargo-zigbuild and for
+          # the CC/AR variables below (ring compiles C code and assembly
+          # through the cc crate).
+          cat > "$RUNNER_TEMP/zigvenv/bin/zig" <<EOF
+          #!/bin/sh
+          exec "$RUNNER_TEMP/zigvenv/bin/python" -m ziglang "\$@"
+          EOF
+          chmod +x "$RUNNER_TEMP/zigvenv/bin/zig"
+          echo "$RUNNER_TEMP/zigvenv/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/zigvenv/bin/cargo-zigbuild" --version
+          "$RUNNER_TEMP/zigvenv/bin/zig" version
+
+      # On failure the build output goes to the job summary and is
+      # re-emitted as a single ::error annotation, same as CI, so the
+      # reason is readable from the public checks API.
+      - name: Build
+        shell: bash
+        env:
+          # ring (rustls' crypto) compiles C and assembly through the cc
+          # crate; name the zig toolchain explicitly for the cross targets.
+          # Harmless if cargo-zigbuild already exports its own wrappers.
+          CC_aarch64_unknown_linux_musl: zig cc -target aarch64-linux-musl
+          AR_aarch64_unknown_linux_musl: zig ar
+          CC_armv7_unknown_linux_musleabihf: zig cc -target arm-linux-musleabihf
+          AR_armv7_unknown_linux_musleabihf: zig ar
+        run: |
+          rc=0
+          set -o pipefail
+          if [[ "${{ matrix.cross }}" == "true" ]]; then
+            cargo zigbuild --release --locked --target "${{ matrix.target }}" 2>&1 | tee build.log || rc=$?
+          else
+            cargo build --release --locked --target "${{ matrix.target }}" 2>&1 | tee build.log || rc=$?
+          fi
+          if [ "$rc" -ne 0 ]; then
+            {
+              echo "### Build failed (exit $rc)"
+              echo '```text'
+              tail -c 30000 build.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            payload=$(tail -c 30000 build.log | sed -e 's/%/%25/g' -e 's/\r$//' | awk 'BEGIN{first=1} {if(!first) printf "%%0A"; printf "%s", $0; first=0}')
+            echo "::error title=build failed (${{ matrix.asset }})::$payload"
+          fi
+          exit "$rc"
+
+      - name: Collect binary
+        shell: bash
+        run: |
+          case "${{ matrix.target }}" in
+            *windows*) bin="target/${{ matrix.target }}/release/moidify-server.exe" ;;
+            *)         bin="target/${{ matrix.target }}/release/moidify-server" ;;
+          esac
+          if [[ ! -f "$bin" ]]; then
+            echo "::error title=missing binary::$bin not produced"
+            exit 1
+          fi
+          cp "$bin" "${{ matrix.asset }}"
+          ls -la "${{ matrix.asset }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: dist
+
+      - name: Generate checksums
+        working-directory: dist
+        run: |
+          sha256sum moidify-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/* \
+            --title "Moidify ${GITHUB_REF_NAME}" \
+            --notes "$(cat <<'NOTES'
+          Precompiled binaries - no Rust toolchain required.
+
+          | File | Platform |
+          |---|---|
+          | `moidify-linux-x86_64` | Linux x86_64 (static build, any distro) |
+          | `moidify-linux-aarch64` | Linux ARM64 (Raspberry Pi 3/4/5, 64-bit OS) |
+          | `moidify-linux-armv7` | Linux ARMv7 (32-bit Raspberry Pi OS) |
+          | `moidify-windows-x86_64.exe` | Windows 10/11 x64 |
+          | `SHA256SUMS.txt` | SHA-256 checksums for all files |
+
+          Install:
+
+              curl -fsSL https://raw.githubusercontent.com/Moid-M/moidify/main/install.sh | sudo bash
+
+          The installer picks the matching binary and verifies its
+          checksum. Pass `--from-source` (or answer the prompt with `y`)
+          to compile from source instead. `moidify update` uses the same
+          binaries; pass `--from-source` there to track a git branch.
+          NOTES
+          )"

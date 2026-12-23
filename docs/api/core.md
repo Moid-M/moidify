@@ -24,7 +24,7 @@ shared error contract in [errors.md](errors.md). Back to [index](../README.md).
 No auth.
 
 ```json
-{"version": "3.0.0"}
+{"version": "3.1.0"}
 ```
 
 ### `GET /health`
