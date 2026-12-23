@@ -1110,7 +1110,7 @@ async function handleFiles(files) {
   var started = Date.now();
   msg.textContent = 'Uploading 0%';
   try {
-    var r = await uploadJsonWithProgress('/api/admin/upload-json', { files: fileArray }, getAuthToken(), function(loaded, total) {
+    var r = await uploadJsonWithProgress('/api/admin/upload-json', { files: fileArray }, TOKEN, function(loaded, total) {
       var frac = total ? loaded / total : 0;
       bar.value = frac;
       var secs = (Date.now() - started) / 1000;
