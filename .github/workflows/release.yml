@@ -169,6 +169,10 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      # gh release create resolves the repository through the git remote,
+      # so the job needs a checkout (download-artifact alone leaves no .git).
+      - uses: actions/checkout@v5
+
       - uses: actions/download-artifact@v4
         with:
           merge-multiple: true
