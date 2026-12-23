@@ -33,10 +33,6 @@
 ::-webkit-scrollbar-thumb { background: var(--bg-hover); border-radius: 4px; }
 ::-webkit-scrollbar-thumb:hover { background: #555; }
 
-/* ---- Empty states ---- */
-.fav-empty { color: var(--text-muted); text-align: center; padding: 60px 0; font-size: 16px; }
-.empty-state { color: var(--text-muted); text-align: center; padding: 60px 20px; font-size: 15px; line-height: 1.6; }
-
 /* ---- Seek progress fill (accent for played portion) ---- */
 #seek { background: linear-gradient(to right, var(--accent) 0%, var(--accent) var(--seek-pct, 0%), var(--bg-hover) var(--seek-pct, 0%), var(--bg-hover) 100%); }
 #queue-seek { background: linear-gradient(to right, var(--accent) 0%, var(--accent) var(--seek-pct, 0%), var(--bg-hover) var(--seek-pct, 0%), var(--bg-hover) 100%); }

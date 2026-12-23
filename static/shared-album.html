@@ -5,9 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <link rel="icon" type="image/png" href="/static/logo.png">
 <title>Shared Album — Moidify</title>
+<link rel="stylesheet" href="/static/css/variables.css?v=3.0">
+<link rel="stylesheet" href="/static/css/light-mode.css?v=3.0">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{--bg:#121212;--bg-el:#181818;--bg-hover:#232323;--card:#1a1a1a;--text:#fff;--text2:#b3b3b3;--text3:#727272;--accent:#fff;--accent-dim:rgba(255,255,255,.10);--accent-text:#000;--radius:8px}
+:root{--bg-el:var(--bg-elevated);--card:var(--bg-card);--text:var(--text-primary);--text2:var(--text-secondary);--text3:var(--text-muted)}
 body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;min-height:100vh;padding-bottom:90px}
 .wrap{max-width:700px;margin:0 auto;padding:40px 20px 20px}
 .album-header{display:flex;gap:24px;margin-bottom:32px;align-items:center}
@@ -33,7 +35,7 @@ body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSy
 .error{text-align:center;padding:40px;color:var(--danger)}
 .footer{text-align:center;margin-top:32px;font-size:13px;color:var(--text3)}
 .footer a{color:var(--accent);text-decoration:none}
-.player-bar{position:fixed;bottom:0;left:0;right:0;background:var(--bg-el);border-top:1px solid rgba(255,255,255,.05);padding:10px 20px;display:none;align-items:center;gap:14px;z-index:100}
+.player-bar{position:fixed;bottom:0;left:0;right:0;background:var(--bg-el);border-top:1px solid var(--border);padding:10px 20px;display:none;align-items:center;gap:14px;z-index:100}
 .player-bar .p-info{flex:1;min-width:0;font-size:13px;line-height:1.3}
 .player-bar .p-info .p-title{color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .player-bar .p-info .p-artist{color:var(--text3)}
@@ -41,7 +43,7 @@ body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSy
 .player-bar .p-btn{background:none;border:none;color:var(--text2);cursor:pointer;padding:4px;font-size:18px;line-height:1;transition:.15s;border-radius:4px;display:flex;align-items:center}
 .player-bar .p-btn:hover{color:var(--text);background:var(--bg-hover)}
 .player-bar .p-btn.play-btn{font-size:24px;color:var(--accent)}
-.player-bar .p-btn.play-btn:hover{color:#c8c8c8}
+.player-bar .p-btn.play-btn:hover{color:var(--accent-hover)}
 .player-bar .p-progress{flex:0 0 180px;height:4px;background:var(--bg-hover);border-radius:2px;cursor:pointer;position:relative}
 .player-bar .p-progress .p-fill{height:100%;background:var(--accent);border-radius:2px;width:0%;transition:width .1s linear}
 @media(max-width:600px){
@@ -54,6 +56,7 @@ body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSy
 </style>
 </head>
 <body>
+<script>(function(){var auto=localStorage.getItem('moidify_auto_theme')!=='false';var light=localStorage.getItem('moidify_light')==='true';if(auto&&window.matchMedia)light=window.matchMedia('(prefers-color-scheme: light)').matches;if(light)document.body.classList.add('light-mode');})();</script>
 <div class="wrap">
   <div class="album-header" id="album-header">
     <img class="album-cover" id="album-cover" src="" alt="Cover">

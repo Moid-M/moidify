@@ -24,7 +24,7 @@ async function renderPlaylistDetail(playlistId, navId) {
       '<p style="color:var(--text-muted);font-size:13px;margin:4px 0 0;">'+tracks.length+' tracks</p></div></div>'+
       '<div id="share-pl-status" style="display:none;padding:10px 14px;background:var(--bg-el);border-radius:var(--radius);margin-bottom:12px;font-size:13px;align-items:center;gap:10px"></div>'+
       '<div class="track-list-filter"><input type="text" id="track-filter-input" class="track-filter-input" placeholder="Filter tracks..." oninput="filterTrackList(this.value)"></div>';
-    if (tracks.length===0) { content.innerHTML += '<div class="fav-empty">This playlist is empty.</div>'; return; }
+    if (tracks.length===0) { content.innerHTML += emptyState({ title: 'This playlist is empty.' }); return; }
     var list = document.createElement('div'); list.className = 'track-list';
     list.id = 'current-track-list';
     list.innerHTML = trackHeaderHTML();
@@ -38,7 +38,7 @@ async function renderPlaylistDetail(playlistId, navId) {
     addShuffleButton(tracks, 'Playlist');
     var filterInput = document.getElementById('track-filter-input');
     if (filterInput && filterInput.value.trim()) filterTrackList(filterInput.value);
-  } catch(e) { content.innerHTML = '<p style="color:var(--danger);">Error: '+esc(e.message)+'</p>'; }
+  } catch(e) { content.innerHTML = emptyState({ error: true, title: 'Error: '+esc(e.message) }); }
 }
 
 function setupPlaylistShare(playlistId) {

@@ -28,7 +28,7 @@ async function renderSearchResults(query, navId) {
     var headerHtml = '<div class="content-header"><div class="view-title">Search: "'+esc(query)+'"</div><span style="font-size:13px;color:var(--text-muted);font-weight:400;margin-top:2px;">'+total+' result'+(total!==1?'s':'')+'</span></div>';
 
     if (!total) {
-      content.innerHTML = headerHtml + '<div class="sr-full-empty"><div style="opacity:0.15;margin-bottom:16px;"><svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg></div><p style="font-size:18px;font-weight:600;">No results for "'+esc(query)+'"</p><p style="color:var(--text-muted);margin-top:4px;">Try a different search term</p></div>';
+      content.innerHTML = headerHtml + emptyState({ icon: '<svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>', title: 'No results for "'+esc(query)+'"', hint: 'Try a different search term' });
       return;
     }
 
@@ -88,6 +88,6 @@ async function renderSearchResults(query, navId) {
     });
 
   } catch(e) {
-    content.innerHTML = '<div class="content-header"><div class="view-title">Search</div></div><div class="sr-full-empty"><p style="color:var(--danger);">Error: '+esc(e.message)+'</p></div>';
+    content.innerHTML = '<div class="content-header"><div class="view-title">Search</div></div>'+emptyState({ error: true, title: 'Error: '+esc(e.message) });
   }
 }

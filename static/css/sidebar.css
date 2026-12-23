@@ -100,7 +100,6 @@ body.resizing .drag-handle { background: var(--accent); }
 
 /* Full-page search results */
 .sr-full-loading { padding: 48px; text-align: center; color: var(--text-muted); font-size: 14px; }
-.sr-full-empty { padding: 64px 24px; text-align: center; }
 .sr-full-section { margin-bottom: 32px; }
 .sr-full-title { font-size: 18px; font-weight: 700; margin: 0 0 16px; color: var(--text-primary); }
 .sr-full-artists { display: flex; flex-direction: column; gap: 2px; }
