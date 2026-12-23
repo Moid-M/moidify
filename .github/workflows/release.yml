@@ -123,14 +123,6 @@ jobs:
       # reason is readable from the public checks API.
       - name: Build
         shell: bash
-        env:
-          # ring (rustls' crypto) compiles C and assembly through the cc
-          # crate; name the zig toolchain explicitly for the cross targets.
-          # Harmless if cargo-zigbuild already exports its own wrappers.
-          CC_aarch64_unknown_linux_musl: zig cc -target aarch64-linux-musl
-          AR_aarch64_unknown_linux_musl: zig ar
-          CC_armv7_unknown_linux_musleabihf: zig cc -target arm-linux-musleabihf
-          AR_armv7_unknown_linux_musleabihf: zig ar
         run: |
           rc=0
           set -o pipefail
