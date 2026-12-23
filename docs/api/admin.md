@@ -72,7 +72,7 @@ object.
 | Endpoint | Method | Body | Response |
 |---|---|---|---|
 | `/api/admin/upload` | POST | `multipart/form-data`; first field carries the audio file (filename taken from the part) | JSON with imported entries |
-| `/api/admin/upload-json` | POST | JSON `{"filename": "song.mp3", "data": "<base64 audio>"}` (body cap scales with `max_upload_size`) | JSON with imported entries |
+| `/api/admin/upload-json` | POST | JSON `{"files": [{"name": "song.mp3", "data": "<base64 audio>"}]}` (multiple files allowed; body cap scales with `max_upload_size`) | `{"imported": ["song.mp3"]}` - one entry per file: the filename on success, `filename: error - reason` on failure |
 
 ### URL imports (async jobs)
 
