@@ -85,7 +85,14 @@ _fetch_release_binary() {
   if curl -fsSL --retry 3 -o "$dir/SHA256SUMS.txt" \
       "${REPO_URL}/releases/download/${RELEASE_TAG}/SHA256SUMS.txt"; then
     if command -v sha256sum >/dev/null 2>&1; then
-      if ! (cd "$dir" && grep -F "  ${RELEASE_ASSET}" SHA256SUMS.txt | sha256sum -c - >/dev/null 2>&1); then
+      # The sums file names the asset (moidify-linux-x86_64) while the file on
+      # disk has already been written under its destination name, so
+      # `sha256sum -c` would look up a filename that does not exist and fail
+      # every time. Compare the hashes directly instead.
+      local expected actual
+      expected="$(awk -v f="${RELEASE_ASSET}" '$2 == f { print $1; exit }' "$dir/SHA256SUMS.txt" || true)"
+      actual="$(sha256sum "$dest" 2>/dev/null | awk '{ print $1 }' || true)"
+      if [[ -z "$expected" || "$actual" != "$expected" ]]; then
         err "Checksum verification failed for ${RELEASE_ASSET} - discarding it."
         rm -f "$dest" "$dir/SHA256SUMS.txt"
         return 1
