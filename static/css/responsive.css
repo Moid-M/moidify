@@ -67,7 +67,7 @@ body.sidebar-open #sidebar {
     padding: 0 12px 88px;
     margin-top: 56px;
   }
-  .view-title { font-size: 20px; }
+  .view-title { font-size: var(--fs-xl); }
 
   /* --- Top bar --- */
   #top-bar {
@@ -81,7 +81,7 @@ body.sidebar-open #sidebar {
   }
   .top-bar-left { display: flex; align-items: center; gap: 4px; }
   #auth-logged-out .top-auth-btn,
-  #auth-logged-in .top-auth-btn { font-size: 12px; padding: 4px 10px; }
+  #auth-logged-in .top-auth-btn { font-size: var(--fs-sm); padding: 4px 10px; }
 
   /* --- Home feed --- */
   .home-grid {
@@ -89,15 +89,15 @@ body.sidebar-open #sidebar {
     gap: 10px;
   }
   .home-card-img { height: 140px; }
-  .home-card-title { font-size: 13px; }
-  .home-card-sub { font-size: 11px; }
+  .home-card-title { font-size: var(--fs-md); }
+  .home-card-sub { font-size: var(--fs-xs); }
   .home-track-row {
     padding: 8px 10px;
-    font-size: 13px;
+    font-size: var(--fs-md);
     gap: 8px;
   }
   .home-track-cover { width: 32px; height: 32px; }
-  .home-section-title { font-size: 16px; }
+  .home-section-title { font-size: var(--fs-lg); }
 
   /* --- Player bar (fixed at bottom on mobile) --- */
   #player-bar {
@@ -137,12 +137,12 @@ body.sidebar-open #sidebar {
     padding: 0 8px;
     height: 16px;
   }
-  .player-seek-bar span { font-size: 10px; min-width: 28px; }
+  .player-seek-bar span { font-size: var(--fs-2xs); min-width: 28px; }
   .ctrl-btn { padding: 8px; min-width: auto; }
   .ctrl-btn svg { width: 18px; height: 18px; }
-  #speed-btn { font-size: 10px !important; min-width: 26px !important; }
+  #speed-btn { font-size: var(--fs-2xs) !important; min-width: 26px !important; }
   #player-cover { width: 36px; height: 36px; }
-  #player-title { font-size: 12px; }
+  #player-title { font-size: var(--fs-sm); }
   #player-cover-expand { display: none; }
   #queue-toggle-btn { display: flex; }
   #eq-btn { display: flex; }
@@ -193,7 +193,7 @@ body.sidebar-open #sidebar {
     border-bottom: 3px solid transparent;
     border-radius: 0;
     white-space: nowrap;
-    font-size: 12px;
+    font-size: var(--fs-sm);
     flex-shrink: 0;
   }
   .settings-sidebar-item.active {
@@ -209,7 +209,7 @@ body.sidebar-open #sidebar {
   .settings-tab-content {
     padding-bottom: 40px;
   }
-  .settings-section h3 { font-size: 13px; }
+  .settings-section h3 { font-size: var(--fs-md); }
 
   /* --- Modals (general) --- */
   #modal {
@@ -229,7 +229,7 @@ body.sidebar-open #sidebar {
     display: flex;
     align-items: center;
     padding: 6px 10px;
-    font-size: 10px;
+    font-size: var(--fs-2xs);
     gap: 8px;
     border-bottom: 1px solid var(--player-border);
   }
@@ -246,14 +246,14 @@ body.sidebar-open #sidebar {
     align-items: center;
     gap: 6px;
     padding: 8px 10px;
-    font-size: 13px;
+    font-size: var(--fs-md);
   }
-  .track-row .track-num { width: 20px; text-align: center; flex-shrink: 0; font-size: 11px; }
+  .track-row .track-num { width: 20px; text-align: center; flex-shrink: 0; font-size: var(--fs-xs); }
   .track-row .track-cover { width: 24px; height: 24px; flex-shrink: 0; }
   .track-row .track-title { flex: 1; min-width: 0; }
   .track-row .track-artist,
   .track-row .track-album { display: none; }
-  .track-row .track-dur { flex-shrink: 0; font-size: 11px; }
+  .track-row .track-dur { flex-shrink: 0; font-size: var(--fs-xs); }
 
   /* --- Album grid --- */
   .album-grid {
@@ -262,8 +262,8 @@ body.sidebar-open #sidebar {
   }
   .album-card { padding: 8px; }
   .album-card img { height: 140px; }
-  .album-card .album-name { font-size: 13px; }
-  .album-card .album-artist { font-size: 11px; }
+  .album-card .album-name { font-size: var(--fs-md); }
+  .album-card .album-artist { font-size: var(--fs-xs); }
 
   /* --- Artists --- */
   .artist-grid {
@@ -271,8 +271,8 @@ body.sidebar-open #sidebar {
     gap: 10px;
   }
   .artist-card-img { width: 80px; height: 80px; }
-  .artist-card-name { font-size: 14px; }
-  .artist-card-meta { font-size: 11px; }
+  .artist-card-name { font-size: var(--fs-base); }
+  .artist-card-meta { font-size: var(--fs-xs); }
 
   /* --- Album detail --- */
   .album-detail-header {
@@ -282,8 +282,8 @@ body.sidebar-open #sidebar {
     gap: 12px;
   }
   .album-detail-header img { width: 160px; height: 160px; }
-  .album-detail-meta .album-detail-title { font-size: 22px; max-width: 100%; }
-  .album-detail-meta .album-detail-artist { font-size: 15px; max-width: 100%; }
+  .album-detail-meta .album-detail-title { font-size: var(--fs-2xl); max-width: 100%; }
+  .album-detail-meta .album-detail-artist { font-size: var(--fs-lg); max-width: 100%; }
 
   /* --- Context menu --- */
   #context-menu {
@@ -307,10 +307,10 @@ body.sidebar-open #sidebar {
     flex-wrap: wrap;
     gap: 6px;
   }
-  #selection-bar .sel-count { font-size: 12px; width: 100%; }
+  #selection-bar .sel-count { font-size: var(--fs-sm); width: 100%; }
   #selection-bar .sel-actions button {
     padding: 6px 12px;
-    font-size: 12px;
+    font-size: var(--fs-sm);
   }
 
   /* --- Search --- */
@@ -319,7 +319,7 @@ body.sidebar-open #sidebar {
   }
   .search-box input {
     padding: 10px 12px;
-    font-size: 14px;
+    font-size: var(--fs-base);
   }
 
   /* --- EQ panel --- */
@@ -356,14 +356,14 @@ body.sidebar-open #sidebar {
     border-radius: 0;
   }
   #np-body { padding: 0 16px; }
-  #np-lyrics-content { font-size: 16px; line-height: 2; }
+  #np-lyrics-content { font-size: var(--fs-lg); line-height: 2; }
   .np-header { padding: 16px; }
-  #np-title { font-size: 16px; }
-  #np-artist { font-size: 13px; }
+  #np-title { font-size: var(--fs-lg); }
+  #np-artist { font-size: var(--fs-md); }
   #np-progress-wrap { width: 80%; }
   #np-controls { gap: 20px; }
   .np-footer { padding: 12px 16px 20px; }
-  #np-lyrics-content .lyrics-line.active .lyrics-text { font-size: 20px; }
+  #np-lyrics-content .lyrics-line.active .lyrics-text { font-size: var(--fs-xl); }
   #np-lyrics-content .lyrics-line { padding: 4px 0; }
 
   /* --- Genres --- */
@@ -372,7 +372,7 @@ body.sidebar-open #sidebar {
     gap: 8px;
   }
   .genre-card { padding: 24px 12px; }
-  .genre-card-name { font-size: 15px; }
+  .genre-card-name { font-size: var(--fs-lg); }
 
   /* --- Toast --- */
   #toast-container {
@@ -383,7 +383,7 @@ body.sidebar-open #sidebar {
 
   /* --- Misc --- */
   .drag-handle { display: none; }
-  .pinned-item { padding: 8px 12px; font-size: 13px; }
+  .pinned-item { padding: 8px 12px; font-size: var(--fs-md); }
   .album-pin-btn { display: none; }
 
   /* Search results on mobile */

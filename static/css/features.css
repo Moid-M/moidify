@@ -5,7 +5,7 @@
   border: 1px solid var(--player-border);
   border-radius: var(--radius);
   padding: 8px 12px;
-  font-size: 14px;
+  font-size: var(--fs-base);
   width: 100%;
   cursor: pointer;
   outline: none;
@@ -21,8 +21,8 @@
   background: var(--accent);
   color: var(--accent-text);
   border: none;
-  border-radius: 20px;
-  font-size: 13px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-md);
   font-weight: 600;
   cursor: pointer;
   transition: background 0.2s, transform 0.15s;
@@ -41,8 +41,8 @@
   background: var(--accent);
   color: var(--accent-text);
   border: none;
-  border-radius: 16px;
-  font-size: 12.5px;
+  border-radius: var(--radius-xl);
+  font-size: var(--fs-sm);
   font-weight: 600;
   cursor: pointer;
   transition: background 0.2s, transform 0.15s;
@@ -61,8 +61,8 @@
   background: var(--accent);
   color: var(--accent-text);
   border: none;
-  border-radius: 16px;
-  font-size: 12.5px;
+  border-radius: var(--radius-xl);
+  font-size: var(--fs-sm);
   font-weight: 600;
   cursor: pointer;
   transition: background 0.2s, transform 0.15s;
@@ -86,7 +86,7 @@
   border: 1px solid var(--player-border);
   border-radius: var(--radius);
   padding: 8px 12px;
-  font-size: 13px;
+  font-size: var(--fs-md);
   outline: none;
   transition: border-color 0.2s;
 }
@@ -110,7 +110,7 @@
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 .track-info-table td {
   padding: 6px 10px;
@@ -136,7 +136,7 @@
   height: 28px;
   border: 3px solid var(--bg-hover);
   border-top-color: var(--accent);
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   animation: spin 0.8s linear infinite;
 }
 @keyframes spin {
@@ -152,7 +152,7 @@
 }
 .skeleton-card {
   background: var(--bg-hover);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   overflow: hidden;
 }
 .skeleton-card .skeleton-img {
@@ -165,7 +165,7 @@
 .skeleton-card .skeleton-line {
   height: 12px;
   margin: 10px 12px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: linear-gradient(90deg, var(--bg-hover) 25%, var(--bg) 50%, var(--bg-hover) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite;
@@ -184,7 +184,7 @@
 .skeleton-track .skeleton-num {
   width: 24px;
   height: 12px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: linear-gradient(90deg, var(--bg-hover) 25%, var(--bg) 50%, var(--bg-hover) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite;
@@ -192,7 +192,7 @@
 .skeleton-track .skeleton-img-small {
   width: 36px;
   height: 36px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: linear-gradient(90deg, var(--bg-hover) 25%, var(--bg) 50%, var(--bg-hover) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite;
@@ -200,7 +200,7 @@
 .skeleton-track .skeleton-line {
   flex: 1;
   height: 12px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: linear-gradient(90deg, var(--bg-hover) 25%, var(--bg) 50%, var(--bg-hover) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite;
@@ -217,7 +217,7 @@
 .load-more-bar {
   padding: 12px 16px;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--fs-md);
   color: var(--text-muted);
 }
 
@@ -235,7 +235,7 @@
 .pl-collage {
   width: 160px;
   height: 160px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   overflow: hidden;
   flex-shrink: 0;
   background: var(--bg-hover);
@@ -290,14 +290,14 @@
   background: var(--bg-hover);
 }
 .album-group-arrow {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--text-muted);
   width: 12px;
   flex-shrink: 0;
 }
 .album-group-name {
   font-weight: 600;
-  font-size: 15px;
+  font-size: var(--fs-lg);
   color: var(--text);
   flex: 1;
   min-width: 0;
@@ -306,7 +306,7 @@
   white-space: nowrap;
 }
 .album-group-artist {
-  font-size: 13px;
+  font-size: var(--fs-md);
   color: var(--text2);
   min-width: 0;
   overflow: hidden;
@@ -314,11 +314,11 @@
   white-space: nowrap;
 }
 .album-group-count {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   flex-shrink: 0;
   padding: 2px 8px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--bg-hover);
 }
 .album-group-versions {
@@ -334,10 +334,10 @@
   bottom: calc(100% + 6px);
   background: var(--accent);
   color: var(--accent-text);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 700;
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   white-space: nowrap;
   pointer-events: none;
   z-index: 10;
@@ -354,12 +354,12 @@
 
 /* ---- Grid density ---- */
 body[data-density="compact"] .album-card { padding: 8px; }
-body[data-density="compact"] .album-card .album-name { font-size: 12px; }
-body[data-density="compact"] .album-card .album-artist { font-size: 11px; }
-body[data-density="compact"] .track-row { padding: 4px 10px; font-size: 12px; }
+body[data-density="compact"] .album-card .album-name { font-size: var(--fs-sm); }
+body[data-density="compact"] .album-card .album-artist { font-size: var(--fs-xs); }
+body[data-density="compact"] .track-row { padding: 4px 10px; font-size: var(--fs-sm); }
 body[data-density="compact"] .genre-card { padding: 10px 14px; }
 body[data-density="compact"] .artist-card { padding: 10px; }
-body[data-density="compact"] .artist-card .artist-name { font-size: 12px; }
+body[data-density="compact"] .artist-card .artist-name { font-size: var(--fs-sm); }
 body[data-density="compact"] #player-bar { --player-h: 72px; }
 body[data-density="compact"] .player-seek-bar { padding: 4px 12px; }
 body[data-density="compact"] .album-grid { gap: 8px; }
@@ -368,12 +368,12 @@ body[data-density="compact"] .artist-grid { gap: 8px; }
 body[data-density="compact"] .genre-grid { gap: 8px; }
 
 body[data-density="comfortable"] .album-card { padding: 20px; }
-body[data-density="comfortable"] .album-card .album-name { font-size: 16px; }
-body[data-density="comfortable"] .album-card .album-artist { font-size: 14px; }
-body[data-density="comfortable"] .track-row { padding: 12px 16px; font-size: 15px; }
-body[data-density="comfortable"] .genre-card { padding: 18px 24px; font-size: 15px; }
+body[data-density="comfortable"] .album-card .album-name { font-size: var(--fs-lg); }
+body[data-density="comfortable"] .album-card .album-artist { font-size: var(--fs-base); }
+body[data-density="comfortable"] .track-row { padding: 12px 16px; font-size: var(--fs-lg); }
+body[data-density="comfortable"] .genre-card { padding: 18px 24px; font-size: var(--fs-lg); }
 body[data-density="comfortable"] .artist-card { padding: 18px; }
-body[data-density="comfortable"] .artist-card .artist-name { font-size: 15px; }
+body[data-density="comfortable"] .artist-card .artist-name { font-size: var(--fs-lg); }
 body[data-density="comfortable"] #player-bar { --player-h: 100px; }
 body[data-density="comfortable"] .player-seek-bar { padding: 8px 16px; }
 body[data-density="comfortable"] .album-grid { gap: 20px; }
@@ -403,7 +403,7 @@ body[data-colplays="1"] .track-row .track-plays { display: block; }
   border-bottom: 1px solid var(--bg-hover);
 }
 .shortcut-label {
-  font-size: 13px;
+  font-size: var(--fs-md);
   color: var(--text2);
 }
 .shortcut-key {
@@ -412,10 +412,10 @@ body[data-colplays="1"] .track-row .track-plays { display: block; }
   justify-content: center;
   min-width: 60px;
   padding: 4px 12px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--bg-hover);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-sm);
   font-family: monospace;
   cursor: pointer;
   border: 1px solid transparent;
@@ -437,7 +437,7 @@ body[data-colplays="1"] .track-row .track-plays { display: block; }
   background: var(--bg-el);
   color: var(--text);
   font-family: monospace;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   line-height: 1.5;
   resize: vertical;
   outline: none;
@@ -452,9 +452,9 @@ body[data-colplays="1"] .track-row .track-plays { display: block; }
   border: none;
   color: var(--accent);
   cursor: pointer;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   transition: background .15s;
 }
 .queue-jump-btn:hover {
@@ -476,27 +476,27 @@ body[data-colplays="1"] .track-row .track-plays { display: block; }
   display: flex; align-items: center; justify-content: center;
 }
 #shortcut-panel {
-  background: var(--bg-elevated); border-radius: 12px; padding: 24px;
+  background: var(--bg-elevated); border-radius: var(--radius-lg); padding: 24px;
   min-width: 360px; max-width: 440px;
 }
 .shortcut-header {
   display: flex; justify-content: space-between; align-items: center;
-  font-size: 18px; font-weight: 700; margin-bottom: 16px;
+  font-size: var(--fs-xl); font-weight: 700; margin-bottom: 16px;
 }
-.shortcut-header button { background: none; border: none; color: var(--text-muted); font-size: 20px; cursor: pointer; }
+.shortcut-header button { background: none; border: none; color: var(--text-muted); font-size: var(--fs-xl); cursor: pointer; }
 .shortcut-header button:hover { color: var(--text); }
 .shortcut-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px; }
-.shortcut-grid div { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text2); }
+.shortcut-grid div { display: flex; align-items: center; gap: 8px; font-size: var(--fs-md); color: var(--text2); }
 .shortcut-grid kbd {
   display: inline-flex; align-items: center; justify-content: center;
-  min-width: 28px; padding: 2px 6px; border-radius: 4px;
-  background: var(--bg-hover); color: var(--text); font-size: 11px;
+  min-width: 28px; padding: 2px 6px; border-radius: var(--radius-sm);
+  background: var(--bg-hover); color: var(--text); font-size: var(--fs-xs);
   font-family: monospace; border: 1px solid var(--text3);
 }
 
 /* ---- Volume percentage label ---- */
 .vol-label {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   min-width: 32px;
   text-align: right;
@@ -513,18 +513,18 @@ img.blur-load.loaded {
 }
 
 /* ---- Font size scaling ---- */
-body[data-font="small"] .track-row { font-size: 12.5px; }
-body[data-font="small"] .album-card .album-name { font-size: 13px; }
-body[data-font="small"] .album-card .album-artist { font-size: 11px; }
-body[data-font="small"] .album-detail-title { font-size: 26px; }
-body[data-font="small"] .album-detail-artist { font-size: 16px; }
-body[data-font="small"] .view-title { font-size: 24px; }
-body[data-font="large"] .track-row { font-size: 15px; }
-body[data-font="large"] .album-card .album-name { font-size: 17px; }
-body[data-font="large"] .album-card .album-artist { font-size: 14px; }
-body[data-font="large"] .album-detail-title { font-size: 36px; }
-body[data-font="large"] .album-detail-artist { font-size: 20px; }
-body[data-font="large"] .view-title { font-size: 32px; }
+body[data-font="small"] .track-row { font-size: var(--fs-sm); }
+body[data-font="small"] .album-card .album-name { font-size: var(--fs-md); }
+body[data-font="small"] .album-card .album-artist { font-size: var(--fs-xs); }
+body[data-font="small"] .album-detail-title { font-size: var(--fs-2xl); }
+body[data-font="small"] .album-detail-artist { font-size: var(--fs-lg); }
+body[data-font="small"] .view-title { font-size: var(--fs-2xl); }
+body[data-font="large"] .track-row { font-size: var(--fs-lg); }
+body[data-font="large"] .album-card .album-name { font-size: var(--fs-xl); }
+body[data-font="large"] .album-card .album-artist { font-size: var(--fs-base); }
+body[data-font="large"] .album-detail-title { font-size: var(--fs-4xl); }
+body[data-font="large"] .album-detail-artist { font-size: var(--fs-2xl); }
+body[data-font="large"] .view-title { font-size: var(--fs-4xl); }
 .view-title, .album-detail-title, .album-card .album-name,
 .artist-item .artist-name, .genre-card-name,
 .playlist-name, .home-section-title,
@@ -547,10 +547,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .reset-defaults-btn {
   padding: 8px 20px;
   border: 1px solid var(--danger);
-  border-radius: 20px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--danger);
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 600;
   cursor: pointer;
   transition: 0.15s;
@@ -566,7 +566,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .theme-slider-row label {
   min-width: 90px;
-  font-size: 13px;
+  font-size: var(--fs-md);
   color: var(--text-secondary);
 }
 .theme-slider-row input[type="range"] {
@@ -575,26 +575,26 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   -webkit-appearance: none;
   appearance: none;
   background: var(--bg-hover);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   outline: none;
 }
 .theme-slider-row input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: var(--accent);
   cursor: pointer;
 }
 .theme-slider-row input[type="range"]::-moz-range-thumb {
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: var(--accent);
   border: none;
 }
 .theme-slider-row .slider-val {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--text-muted);
   min-width: 32px;
   text-align: right;

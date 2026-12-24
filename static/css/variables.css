@@ -1,4 +1,7 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+/* Form controls do not inherit font by default (they fall back to the UA's
+   13.3333px), which put every button off the type ramp. */
+button, input, select, textarea { font: inherit; }
 
 /* ---- Neutral design tokens (dark is the default canvas) ----
    Monochrome palette: every value here is a shade of grey. The light canvas lives in
