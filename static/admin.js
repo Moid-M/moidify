@@ -1035,15 +1035,67 @@ function esc(s) {
 
 var dropZone = document.getElementById('drop-zone');
 var fileInput = document.getElementById('file-input');
+var folderInput = document.getElementById('folder-input');
 
 dropZone.addEventListener('click', function() { fileInput.click(); });
 dropZone.addEventListener('dragover', function(e) { e.preventDefault(); e.stopPropagation(); this.classList.add('dragover'); });
 dropZone.addEventListener('dragleave', function(e) { e.preventDefault(); this.classList.remove('dragover'); });
 dropZone.addEventListener('drop', function(e) {
   e.preventDefault(); this.classList.remove('dragover');
-  handleFiles(e.dataTransfer.files);
+  // Folder drops need entry traversal: dataTransfer.files only ever
+  // contains loose files (a dropped folder arrives as one empty shell).
+  collectDropped(e.dataTransfer).then(handleFiles);
 });
-fileInput.addEventListener('change', function() { handleFiles(this.files); });
+fileInput.addEventListener('change', function() {
+  // Snapshot before clearing: input.files is live, and handleFiles yields
+  // at its first await, so resetting first would empty the batch.
+  var list = Array.prototype.slice.call(this.files);
+  this.value = '';
+  handleFiles(list);
+});
+document.getElementById('folder-btn').addEventListener('click', function() { folderInput.click(); });
+folderInput.addEventListener('change', function() {
+  var list = Array.prototype.slice.call(this.files);
+  this.value = '';
+  handleFiles(list);
+});
+
+// Flatten dropped entries to [{file, path}] with the relative path the
+// server keeps as subfolders; loose files fall back to dataTransfer.files.
+function collectDropped(dt) {
+  var entries = [];
+  if (dt.items) {
+    for (var i = 0; i < dt.items.length; i++) {
+      var entry = dt.items[i].webkitGetAsEntry ? dt.items[i].webkitGetAsEntry() : null;
+      if (entry) entries.push(entry);
+    }
+  }
+  if (!entries.length) return Promise.resolve(Array.prototype.slice.call(dt.files));
+  var out = [];
+  function walk(entry, prefix) {
+    return new Promise(function(resolve) {
+      if (entry.isFile) {
+        entry.file(function(f) { out.push({ file: f, path: prefix + entry.name }); resolve(); }, resolve);
+      } else if (entry.isDirectory) {
+        var reader = entry.createReader();
+        var kids = [];
+        // readEntries returns at most 100 entries per call; keep reading
+        // until it reports empty, then recurse.
+        (function readMore() {
+          reader.readEntries(function(batch) {
+            if (!batch.length) {
+              Promise.all(kids.map(function(k) { return walk(k, prefix + entry.name + '/'); })).then(resolve);
+              return;
+            }
+            kids = kids.concat(Array.prototype.slice.call(batch));
+            readMore();
+          }, resolve);
+        })();
+      } else resolve();
+    });
+  }
+  return Promise.all(entries.map(function(e) { return walk(e, ''); })).then(function() { return out; });
+}
 
 async function fileToBase64(file) {
   return new Promise(function(resolve, reject) {
@@ -1101,10 +1153,15 @@ async function handleFiles(files) {
   bar.value = 0;
   var fileArray = [];
   for (var i = 0; i < files.length; i++) {
-    if (files[i].size === 0) continue;
-    msg.textContent = 'Reading ' + (i + 1) + '/' + files.length + ' - ' + files[i].name;
-    var b64 = await fileToBase64(files[i]);
-    fileArray.push({ name: files[i].name, data: b64 });
+    var item = files[i];
+    // Folder drops/picks arrive as {file, path}; the folder input sets
+    // webkitRelativePath; loose files fall back to the bare name.
+    var file = item.file || item;
+    var rel = item.path || file.webkitRelativePath || file.name;
+    if (file.size === 0) continue;
+    msg.textContent = 'Reading ' + (i + 1) + '/' + files.length + ' - ' + rel;
+    var b64 = await fileToBase64(file);
+    fileArray.push({ name: rel, data: b64 });
   }
   if (!fileArray.length) { msg.textContent = 'No files to upload'; return; }
   var started = Date.now();

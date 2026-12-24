@@ -72,7 +72,7 @@ object.
 | Endpoint | Method | Body | Response |
 |---|---|---|---|
 | `/api/admin/upload` | POST | `multipart/form-data`; first field carries the audio file (filename taken from the part) | JSON with imported entries |
-| `/api/admin/upload-json` | POST | JSON `{"files": [{"name": "song.mp3", "data": "<base64 audio>"}]}` (multiple files allowed; body cap scales with `max_upload_size`) | `{"imported": ["song.mp3"]}` - one entry per file: the filename on success, `filename: error - reason` on failure |
+| `/api/admin/upload-json` | POST | JSON `{"files": [{"name": "song.mp3", "data": "<base64 audio>"}]}` - `name` may be a relative path (`Album (1999)/01 - Track.mp3`, kept as subfolders under the music dir; absolute paths and `..` are rejected) or a `.zip` archive that is extracted server-side (entry paths validated the same way, `__MACOSX`/`._*` junk skipped, audio entries magic-sniffed, expansion capped at `max_upload_size`). Multiple files allowed; body cap scales with `max_upload_size` | `{"imported": ["song.mp3"]}` - one entry per file: the filename on success, `filename: error - reason` on failure; archives report `album.zip: extracted N file(s)` |
 
 ### URL imports (async jobs)
 

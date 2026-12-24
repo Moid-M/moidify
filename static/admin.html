@@ -224,14 +224,16 @@
       <h2>Upload Music</h2>
       <div class="upload-zone" id="drop-zone">
         <div class="upload-ico"><svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V6"/><path d="M8 10l4-4 4 4"/><path d="M4 16v2a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-2"/></svg></div>
-        <p class="upload-title">Drop files here or click to browse</p>
-        <div class="hint">Supports MP3, FLAC, OGG, M4A, WAV, AAC, WMA</div>
+        <p class="upload-title">Drop files, folders or .zip archives here, or click to browse</p>
+        <div class="hint">Supports MP3, FLAC, OGG, OPUS, M4A, WAV, AAC, WMA - loose, in folders, or zipped</div>
         <div class="upload-progress" id="upload-progress">
           <progress id="upload-bar" max="1" value="0"></progress>
           <div class="upload-msg" id="upload-msg"></div>
         </div>
       </div>
-      <input type="file" id="file-input" multiple accept=".mp3,.flac,.ogg,.m4a,.wav,.aac,.wma" style="display:none">
+      <input type="file" id="file-input" multiple accept=".mp3,.flac,.ogg,.opus,.m4a,.wav,.aac,.wma,.zip" style="display:none">
+      <input type="file" id="folder-input" webkitdirectory multiple style="display:none">
+      <button type="button" class="admin-btn" id="folder-btn" style="margin-top:10px">Choose a folder instead</button>
 
       <h2 class="mt-24">All Tracks</h2>
       <div class="track-controls">

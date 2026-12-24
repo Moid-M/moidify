@@ -93,6 +93,57 @@ type AlbumTracksRow = (
     Option<i64>,
 );
 
+/// Validate a client-supplied path (upload filename or zip entry name)
+/// before it is joined under `music_dir`. Folder drops send
+/// `Album (1999)/01 - Track.mp3` and archives carry their in-archive
+/// path, so the relative structure is kept - but absolute paths, drive
+/// letters, `..` traversal (zip-slip) and control characters are
+/// rejected. Returns the normalized `/`-separated path.
+fn sanitize_upload_path(raw: &str) -> Option<String> {
+    let norm = raw.replace('\\', "/");
+    if norm.starts_with('/') {
+        return None;
+    }
+    let mut parts: Vec<&str> = Vec::new();
+    for comp in norm.split('/') {
+        if comp.is_empty() || comp == "." {
+            continue;
+        }
+        if comp == ".." {
+            return None;
+        }
+        // ':' would allow Windows drive prefixes ("C:/...") and NTFS
+        // alternate data streams; control characters are never valid
+        // in a path we are about to create.
+        if comp.contains(':') || comp.chars().any(|c| c.is_control()) {
+            return None;
+        }
+        if comp.len() > 255 {
+            return None;
+        }
+        parts.push(comp);
+    }
+    // Empty (".", "/") and absurdly deep paths are both useless here;
+    // real drops are 1-2 levels, zips rarely exceed 4.
+    if parts.is_empty() || parts.len() > 8 {
+        return None;
+    }
+    Some(parts.join("/"))
+}
+
+/// Join a validated `/`-separated relative path under `music_dir` component
+/// by component. `Path::join` would keep the inner `/`s verbatim on Windows,
+/// storing `music\Album/01.mp3` in `file_path` - the scanner walks with native
+/// separators, so the next rescan would not match that row and would insert a
+/// duplicate track.
+fn join_music_dir(music_dir: &FsPath, rel: &str) -> std::path::PathBuf {
+    let mut dest = music_dir.to_path_buf();
+    for part in rel.split('/') {
+        dest.push(part);
+    }
+    dest
+}
+
 /// Python `_is_audio_content()`: ftyp (MP4/M4A), MPEG sync, or magic bytes.
 /// Added: ASF/WMA header GUID prefix (`3026B275-8E66-CF11-…`) — `.wma` is in
 /// `UPLOAD_EXTS` but Python's sniff never matched it, so every WMA upload
@@ -340,18 +391,31 @@ async fn upload_json(
 
     // README contract: max_upload_size is the total per request.
     let mut total_size: i64 = 0;
+    // Archives get a second, separate budget for what they expand into:
+    // the archive bytes already count above, this caps the extracted
+    // content (zip-bomb guard) at the same configured limit.
+    let mut extracted_total: i64 = 0;
 
     for f in body.files {
         let filename = f.name;
-        let ext = FsPath::new(&filename)
+        // Folder drops send "Album (1999)/01 - Track.mp3" and zip entries
+        // carry their in-archive path; both are validated before anything
+        // is written (traversal guard). Bare names behave as before.
+        let Some(rel) = sanitize_upload_path(&filename) else {
+            imported.push(format!("{filename}: error - invalid path"));
+            continue;
+        };
+        let rel_path = FsPath::new(&rel);
+        let ext = rel_path
             .extension()
             .and_then(|e| e.to_str())
             .map(|e| e.to_ascii_lowercase())
             .unwrap_or_default();
-        if !UPLOAD_EXTS.contains(&ext.as_str()) {
+        let is_zip = ext == "zip";
+        if !is_zip && !UPLOAD_EXTS.contains(&ext.as_str()) {
             continue;
         }
-        let Some(base) = FsPath::new(&filename).file_name() else {
+        let Some(base) = rel_path.file_name() else {
             continue;
         };
 
@@ -373,12 +437,36 @@ async fn upload_json(
                 "File too large (max {limit_gb:.1} GB)"
             )));
         }
+
+        if is_zip {
+            match extract_zip(
+                &app,
+                &bytes,
+                max_size,
+                &mut extracted_total,
+                &mut imported,
+                &filename,
+            )
+            .await
+            {
+                Ok(n) => imported.push(format!("{filename}: extracted {n} file(s)")),
+                Err(msg) => imported.push(format!("{filename}: error - {msg}")),
+            }
+            continue;
+        }
+
         if !is_audio_content(&bytes) {
             imported.push(format!("{filename}: error - invalid audio file"));
             continue;
         }
 
-        let dest = app.config.music_dir.join(base);
+        let dest = join_music_dir(&app.config.music_dir, &rel);
+        if let Some(parent) = dest.parent() {
+            if let Err(e) = tokio::fs::create_dir_all(parent).await {
+                imported.push(format!("{filename}: error - {e}"));
+                continue;
+            }
+        }
         let temp = dest.with_file_name(format!("{}.part", base.to_string_lossy()));
 
         if let Err(e) = tokio::fs::write(&temp, &bytes).await {
@@ -394,6 +482,93 @@ async fn upload_json(
     }
 
     Ok(Json(json!({ "imported": imported })))
+}
+
+/// Extract an uploaded zip into the music dir, one entry at a time through
+/// the same pipeline as a direct upload: sanitized path (zip-slip guard),
+/// extension whitelist, magic-byte sniff for audio, `.part` +
+/// `install_upload` so metadata extraction and re-upload semantics match.
+/// Finder junk (`__MACOSX/`, `._*`) is skipped. Returns the count of
+/// installed files; per-entry problems are reported through `imported`
+/// instead of failing the whole archive.
+async fn extract_zip(
+    app: &AppState,
+    zip_bytes: &[u8],
+    max_extract: i64,
+    extracted_total: &mut i64,
+    imported: &mut Vec<String>,
+    label: &str,
+) -> Result<usize, String> {
+    use std::io::Read;
+
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zip_bytes))
+        .map_err(|e| format!("invalid zip: {e}"))?;
+    let mut count = 0usize;
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).map_err(|e| format!("entry {i}: {e}"))?;
+        if entry.is_dir() {
+            continue;
+        }
+        let raw = entry.name().to_string();
+        if raw.starts_with("__MACOSX/") || raw.starts_with('.') {
+            continue;
+        }
+        let Some(rel) = sanitize_upload_path(&raw) else {
+            continue;
+        };
+        let name = rel.rsplit('/').next().unwrap_or(&rel);
+        if name.starts_with("._") {
+            continue;
+        }
+        let rel_path = FsPath::new(&rel);
+        let ext = rel_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_ascii_lowercase())
+            .unwrap_or_default();
+        let is_audio = UPLOAD_EXTS.contains(&ext.as_str());
+        if !is_audio && !matches!(ext.as_str(), "lrc" | "jpg" | "jpeg" | "png" | "webp") {
+            continue;
+        }
+
+        // Read at most the remaining budget (+1 byte to detect overflow),
+        // so RAM and disk stay bounded no matter what the entry header
+        // claims the uncompressed size is.
+        let remaining = max_extract - *extracted_total;
+        if remaining <= 0 {
+            return Err("zip expands beyond the upload limit".into());
+        }
+        let mut buf = Vec::new();
+        (&mut entry)
+            .take(remaining as u64 + 1)
+            .read_to_end(&mut buf)
+            .map_err(|e| format!("{rel}: {e}"))?;
+        if buf.len() as i64 > remaining {
+            return Err("zip expands beyond the upload limit".into());
+        }
+        *extracted_total += buf.len() as i64;
+
+        if is_audio && !is_audio_content(&buf) {
+            imported.push(format!("{label}: {rel}: skipped (not audio)"));
+            continue;
+        }
+
+        let dest = join_music_dir(&app.config.music_dir, &rel);
+        if let Some(parent) = dest.parent() {
+            tokio::fs::create_dir_all(parent)
+                .await
+                .map_err(|e| format!("{rel}: {e}"))?;
+        }
+        let temp = dest.with_file_name(format!("{}.part", name));
+        tokio::fs::write(&temp, &buf)
+            .await
+            .map_err(|e| format!("{rel}: {e}"))?;
+        match install_upload(app, &dest, &temp).await {
+            Ok(()) => count += 1,
+            Err(msg) => imported.push(format!("{label}: {rel}: error - {msg}")),
+        }
+    }
+    Ok(count)
 }
 
 // ── Metadata edit ─────────────────────────────────────────────────────────────
@@ -992,4 +1167,76 @@ fn delete_inside_music_dir(music_dir: &FsPath, file_path: &str) -> std::io::Resu
         ));
     }
     std::fs::remove_file(&canon_file)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::FsPath;
+    use super::{join_music_dir, sanitize_upload_path};
+
+    #[test]
+    fn join_music_dir_matches_native_component_joins() {
+        // The invariant that broke the first draft: a "/" inside `rel` must
+        // not survive into file_path on Windows, or the scanner's native
+        // join stops matching the row on the next rescan.
+        let want = FsPath::new("music")
+            .join("Album (1999)")
+            .join("01 - Track.mp3");
+        assert_eq!(
+            join_music_dir(FsPath::new("music"), "Album (1999)/01 - Track.mp3"),
+            want
+        );
+        assert_eq!(
+            join_music_dir(FsPath::new("music"), "song.mp3"),
+            FsPath::new("music").join("song.mp3")
+        );
+    }
+
+    #[test]
+    fn sanitize_keeps_relative_paths() {
+        assert_eq!(
+            sanitize_upload_path("song.mp3").as_deref(),
+            Some("song.mp3")
+        );
+        assert_eq!(
+            sanitize_upload_path("Album (1999)/01 - Track.mp3").as_deref(),
+            Some("Album (1999)/01 - Track.mp3")
+        );
+        assert_eq!(
+            sanitize_upload_path("Artist/Album/01.flac").as_deref(),
+            Some("Artist/Album/01.flac")
+        );
+        // Windows separators and redundant ./ segments normalize away.
+        assert_eq!(
+            sanitize_upload_path("Album\\01 - Track.mp3").as_deref(),
+            Some("Album/01 - Track.mp3")
+        );
+        assert_eq!(
+            sanitize_upload_path("./Album/./01.mp3").as_deref(),
+            Some("Album/01.mp3")
+        );
+    }
+
+    #[test]
+    fn sanitize_rejects_traversal_and_absolute_paths() {
+        assert_eq!(sanitize_upload_path("../evil.mp3"), None);
+        assert_eq!(sanitize_upload_path("Album/../../evil.mp3"), None);
+        assert_eq!(sanitize_upload_path("/etc/passwd"), None);
+        assert_eq!(sanitize_upload_path("C:\\Windows\\evil.mp3"), None);
+        assert_eq!(sanitize_upload_path("C:/Windows/evil.mp3"), None);
+        // ':' also blocks NTFS alternate data streams.
+        assert_eq!(sanitize_upload_path("file:stream.mp3"), None);
+        assert_eq!(sanitize_upload_path(""), None);
+        assert_eq!(sanitize_upload_path("."), None);
+        assert_eq!(sanitize_upload_path("Album/\0evil"), None);
+    }
+
+    #[test]
+    fn sanitize_caps_depth_and_component_length() {
+        // 9 components is too deep, 8 is the limit.
+        assert_eq!(sanitize_upload_path("a/b/c/d/e/f/g/h/i.mp3"), None);
+        assert!(sanitize_upload_path("a/b/c/d/e/f/g/h.mp3").is_some());
+        let long = "x".repeat(256);
+        assert_eq!(sanitize_upload_path(&format!("{long}.mp3")), None);
+    }
 }

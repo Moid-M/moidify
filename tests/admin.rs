@@ -1121,6 +1121,93 @@ async fn admin_upload_json_accepts_large_files() {
 }
 
 #[tokio::test]
+async fn admin_upload_json_folder_paths_traversal_and_zip() {
+    use base64::Engine;
+    use std::io::Write as _;
+
+    let t = test_app().await;
+    let app = t.router();
+    let token = setup_admin(app).await;
+    let bytes = std::fs::read(fixture()).unwrap();
+    let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
+
+    // 1. Folder-style name keeps its structure under the music dir and
+    //    lands in the DB like a flat upload.
+    let body = json!({ "files": [{ "name": "Album (1999)/01 - Track.mp3", "data": b64(&bytes) }] })
+        .to_string();
+    let (status, json) = post_auth(app, "/api/admin/upload-json", &token, Some(&body)).await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    let nested = t.music_dir.join("Album (1999)").join("01 - Track.mp3");
+    assert!(nested.is_file(), "{json}");
+    let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM tracks WHERE file_path = ?")
+        .bind(nested.to_string_lossy().to_string())
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    let paths: Vec<String> = sqlx::query_scalar("SELECT file_path FROM tracks")
+        .fetch_all(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 1, "stored={paths:?} imported={json}");
+
+    // 2. Traversal names are rejected before anything is written.
+    let body = json!({ "files": [{ "name": "../evil.mp3", "data": b64(&bytes) }] }).to_string();
+    let (status, json) = post_auth(app, "/api/admin/upload-json", &token, Some(&body)).await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    assert_eq!(
+        json["imported"],
+        json!(["../evil.mp3: error - invalid path"])
+    );
+    assert!(!t.music_dir.parent().unwrap().join("evil.mp3").exists());
+
+    // 3. Zip: nested audio installs (and is sniffed + processed), while
+    //    zip-slip entries, Finder junk and other extensions are skipped.
+    let mut zw = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let opts = zip::write::SimpleFileOptions::default();
+    zw.start_file("Album Z/01 - Zip Track.mp3", opts).unwrap();
+    zw.write_all(&bytes).unwrap();
+    zw.start_file("../zip-escape.mp3", opts).unwrap();
+    zw.write_all(&bytes).unwrap();
+    zw.start_file("__MACOSX/._junk", opts).unwrap();
+    zw.write_all(b"junk").unwrap();
+    zw.start_file("Album Z/notes.txt", opts).unwrap();
+    zw.write_all(b"notes").unwrap();
+    let zip_bytes = zw.finish().unwrap().into_inner();
+
+    let body = json!({ "files": [{ "name": "album.zip", "data": b64(&zip_bytes) }] }).to_string();
+    let (status, json) = post_auth(app, "/api/admin/upload-json", &token, Some(&body)).await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    let imported = json["imported"].as_array().expect("imported array");
+    assert!(
+        imported
+            .iter()
+            .any(|v| v.as_str().is_some_and(|s| s.contains("extracted 1 file"))),
+        "{json}"
+    );
+    assert!(
+        t.music_dir
+            .join("Album Z")
+            .join("01 - Zip Track.mp3")
+            .is_file(),
+        "{json}"
+    );
+    assert!(!t.music_dir.join("Album Z").join("notes.txt").exists());
+    assert!(!t.music_dir.join("__MACOSX").exists());
+    assert!(!t
+        .music_dir
+        .parent()
+        .unwrap()
+        .join("zip-escape.mp3")
+        .exists());
+    let (count,): (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM tracks WHERE file_path LIKE '%Zip Track%'")
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+    assert_eq!(count, 1);
+}
+
+#[tokio::test]
 async fn admin_reupload_preserves_track_row() {
     let t = test_app().await;
     let app = t.router();
