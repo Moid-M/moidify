@@ -39,6 +39,7 @@
   --fs-2xl: 22px;   /* section headings */
   --fs-3xl: 28px;   /* page titles */
   --fs-4xl: 40px;   /* hero / display */
+  --fs-5xl: 48px;   /* hero title at wide viewports */
   /* ---- Radius scale ---- */
   --radius-xs: 2px;
   --radius-sm: 4px;
