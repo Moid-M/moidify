@@ -1,7 +1,7 @@
 /* ---- Main Content ---- */
 #content {
   flex: 1;
-  padding: 0 32px 24px;
+  padding: 0 var(--sp-7) var(--sp-6);
   overflow-y: auto;
 }
 
@@ -9,7 +9,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 20px;
+  margin-bottom: var(--sp-5);
 }
 
 .view-title { font-size: var(--fs-3xl); font-weight: 700; }
@@ -18,13 +18,13 @@
 .album-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 20px;
+  gap: var(--sp-5);
 }
 
 .album-card {
   background: var(--bg-card);
   border-radius: var(--radius);
-  padding: 16px;
+  padding: var(--sp-4);
   cursor: pointer;
   transition: 0.2s;
 }
@@ -40,25 +40,25 @@
 
 .album-card { position: relative; }
 .album-pin-btn {
-  background: none; border: none; cursor: pointer; color: var(--text-muted); padding: 4px;
+  background: none; border: none; cursor: pointer; color: var(--text-muted); padding: var(--sp-1);
   display: inline-flex; align-items: center; transition: 0.15s; line-height: 1;
 }
 .album-pin-btn:hover { color: var(--accent); }
 .album-pin-btn.pinned { color: var(--accent); }
 .album-card .album-pin-btn {
   position: absolute; top: 6px; right: 6px; z-index: 2;
-  background: rgba(0,0,0,0.5); border-radius: var(--radius-sm); padding: 3px;
+  background: rgba(0,0,0,0.5); border-radius: var(--radius-sm); padding: var(--sp-1);
   opacity: 0; transition: opacity 0.15s;
 }
 .album-card:hover .album-pin-btn { opacity: 1; }
 .album-pin-btn.pinned { opacity: 1; }
 
 .album-card .album-name { font-weight: 600; font-size: var(--fs-lg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.album-card .album-artist { color: var(--text-secondary); font-size: var(--fs-md); margin-top: 4px; }
+.album-card .album-artist { color: var(--text-secondary); font-size: var(--fs-md); margin-top: var(--sp-1); }
 
 /* Artist list */
 .artist-list { display: flex; flex-direction: column; }
-.artist-item { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-radius: var(--radius); cursor: pointer; transition: 0.15s; }
+.artist-item { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border-radius: var(--radius); cursor: pointer; transition: 0.15s; }
 .artist-item:hover { background: var(--bg-hover); }
 .artist-item .artist-name { font-weight: 500; flex: 1; }
 .artist-item .artist-meta { color: var(--text-secondary); font-size: var(--fs-md); }
@@ -81,7 +81,7 @@
 .track-header {
   display: grid;
   grid-template-columns: 28px 28px 3fr 2fr 1fr 64px 50px;
-  padding: 8px 16px;
+  padding: var(--sp-2) var(--sp-4);
   font-size: var(--fs-sm);
   text-transform: uppercase;
   letter-spacing: 1px;
@@ -94,7 +94,7 @@
 .track-row {
   display: grid;
   grid-template-columns: 28px 28px 3fr 2fr 1fr 64px 50px;
-  padding: 6px 14px;
+  padding: var(--sp-2) var(--sp-4);
   align-items: center;
   border-radius: var(--radius);
   cursor: pointer;
@@ -111,14 +111,14 @@
 #selection-bar {
   display: none; position: fixed; bottom: var(--player-h); left: var(--sidebar-w); right: 0;
   background: var(--bg-elevated); border-top: 1px solid var(--player-border);
-  padding: 10px 20px; align-items: center; gap: 12px; z-index: 100;
+  padding: var(--sp-3) var(--sp-5); align-items: center; gap: var(--sp-3); z-index: 100;
   backdrop-filter: blur(10px);
 }
 #selection-bar.visible { display: flex; }
 #selection-bar .sel-count { font-size: var(--fs-md); color: var(--text-secondary); white-space: nowrap; }
-#selection-bar .sel-actions { display: flex; gap: 8px; margin-left: auto; }
+#selection-bar .sel-actions { display: flex; gap: var(--sp-2); margin-left: auto; }
 #selection-bar .sel-actions button {
-  padding: 6px 14px; border: none; border-radius: var(--radius-pill); font-size: var(--fs-md); font-weight: 600;
+  padding: var(--sp-2) var(--sp-4); border: none; border-radius: var(--radius-pill); font-size: var(--fs-md); font-weight: 600;
   cursor: pointer; transition: 0.15s; white-space: nowrap;
 }
 #selection-bar .sel-actions .btn-primary { background: var(--accent); color: var(--accent-text); }
@@ -127,7 +127,7 @@
 #selection-bar .sel-actions .sel-queue-btn {
   background: var(--accent);
   color: var(--accent-text);
-  padding: 8px 20px;
+  padding: var(--sp-2) var(--sp-5);
   font-size: var(--fs-base);
 }
 #selection-bar .sel-actions .sel-play-btn:hover,
@@ -148,7 +148,7 @@
 /* Sortable headers */
 .sortable { cursor: pointer; user-select: none; }
 .sortable:hover { color: var(--text-primary); }
-.sort-indicator { display: inline-block; width: 14px; margin-left: 4px; font-size: var(--fs-2xs); opacity: 0.3; vertical-align: middle; }
+.sort-indicator { display: inline-block; width: 14px; margin-left: var(--sp-1); font-size: var(--fs-2xs); opacity: 0.3; vertical-align: middle; }
 .sort-indicator.active { opacity: 1; color: var(--accent); }
 .sort-indicator.asc::after { content: '\25B2'; }
 .sort-indicator.desc::after { content: '\25BC'; }
@@ -158,10 +158,10 @@
 .track-row.drag-over { border-top: 2px solid var(--accent); }
 
 /* Album detail */
-.album-detail-header { display: flex; gap: 24px; margin-bottom: 28px; align-items: flex-end; }
+.album-detail-header { display: flex; gap: var(--sp-6); margin-bottom: var(--sp-7); align-items: flex-end; }
 .album-detail-header img { width: 200px; height: 200px; object-fit: cover; border-radius: var(--radius-md); background: var(--bg-elevated); box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
 body.light-mode .album-detail-header img { box-shadow: 0 4px 16px rgba(0,0,0,0.12); }
 .album-detail-meta .album-detail-title { font-size: var(--fs-3xl); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 400px; }
-.album-detail-meta .album-detail-artist { font-size: var(--fs-xl); color: var(--text-secondary); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 400px; }
-.album-detail-meta .album-detail-year { font-size: var(--fs-base); color: var(--text-muted); margin-top: 4px; }
+.album-detail-meta .album-detail-artist { font-size: var(--fs-xl); color: var(--text-secondary); margin-top: var(--sp-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 400px; }
+.album-detail-meta .album-detail-year { font-size: var(--fs-base); color: var(--text-muted); margin-top: var(--sp-1); }
 

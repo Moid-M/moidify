@@ -292,7 +292,7 @@ function wireDuplicatesBtn() {
         return;
       }
       var html = '<div class="content-header"><div class="view-title">Duplicate Tracks ('+dupes.length+' pairs)</div><button onclick="navigate(\'tracks\')" class="icon-btn">&larr;</button></div>';
-      html += '<div class="track-list" style="font-size:13px">';
+      html += '<div class="track-list" style="font-size: var(--fs-md)">';
       html += '<div class="track-header"><span>Title</span><span>Artist</span><span>Album</span><span>Duration</span><span></span></div>';
       dupes.forEach(function(d) {
         html += '<div class="track-row" style="cursor:default">'+
@@ -300,7 +300,7 @@ function wireDuplicatesBtn() {
           '<span class="track-artist">'+esc(d.artist||'')+'</span>'+
           '<span class="track-album">'+esc(d.album||'')+'</span>'+
           '<span class="track-dur">'+formatTime(d.duration)+'</span>'+
-          '<span class="track-actions"><button class="del-btn" data-id="'+d.id2+'" title="Delete duplicate" style="font-size:11px;padding:2px 8px">Remove</button></span>'+
+          '<span class="track-actions"><button class="del-btn" data-id="'+d.id2+'" title="Delete duplicate" style="font-size: var(--fs-xs);padding: var(--sp-0) var(--sp-2)">Remove</button></span>'+
           '</div>';
       });
       html += '</div>';

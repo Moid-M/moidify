@@ -25,7 +25,7 @@ async function renderSearchResults(query, navId) {
     var matchedTracks = tracks.slice(0, 50);
     var total = matchedAlbums.length + matchedArtists.length + matchedTracks.length;
 
-    var headerHtml = '<div class="content-header"><div class="view-title">Search: "'+esc(query)+'"</div><span style="font-size:13px;color:var(--text-muted);font-weight:400;margin-top:2px;">'+total+' result'+(total!==1?'s':'')+'</span></div>';
+    var headerHtml = '<div class="content-header"><div class="view-title">Search: "'+esc(query)+'"</div><span style="font-size: var(--fs-md);color:var(--text-muted);font-weight:400;margin-top: var(--sp-0);">'+total+' result'+(total!==1?'s':'')+'</span></div>';
 
     if (!total) {
       content.innerHTML = headerHtml + emptyState({ icon: '<svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>', title: 'No results for "'+esc(query)+'"', hint: 'Try a different search term' });

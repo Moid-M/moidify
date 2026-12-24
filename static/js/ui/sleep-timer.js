@@ -4,7 +4,7 @@ function showSleepTimerPicker() {
   var html = '<h2>Sleep Timer</h2>';
   SLEEP_OPTIONS.forEach(function(opt) {
     var active = state.sleepTimer && state.sleepTimer.value === opt.value ? ' active' : '';
-    html += '<div class="context-menu-item'+active+'" data-sleep="'+opt.value+'" style="padding:10px 14px;border-radius:6px;cursor:pointer;">'+opt.label+'</div>';
+    html += '<div class="context-menu-item'+active+'" data-sleep="'+opt.value+'" style="padding: var(--sp-3) var(--sp-4);border-radius: var(--radius-md);cursor:pointer;">'+opt.label+'</div>';
   });
   html += '<div class="modal-actions"><button onclick="closeModal()" class="btn-secondary">Cancel</button></div>';
   showModal(html);

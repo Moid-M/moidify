@@ -77,23 +77,23 @@ function renderThemeTab() {
 
   container.innerHTML =
     '<div class="settings-section"><h3 data-i18n="settings.themeColor">Theme Color</h3><div class="color-grid">'+swatches+'</div>'+
-    '<div class="color-custom-wrap"><input type="color" id="custom-color" value="'+state.accentColor+'"><span style="color:var(--text-muted);font-size:13px;">Custom</span></div></div>'+
+    '<div class="color-custom-wrap"><input type="color" id="custom-color" value="'+state.accentColor+'"><span style="color:var(--text-muted);font-size: var(--fs-md);">Custom</span></div></div>'+
     '<div class="settings-section"><h3 data-i18n="settings.appearance">Appearance</h3>'+
     '<label class="toggle-row" data-i18n-row="light"><span data-i18n="settings.lightMode">Light Mode</span><input type="checkbox" id="light-toggle"'+lightChecked+'><span class="toggle-slider"></span></label>'+
     '<label class="toggle-row" data-i18n-row="autoTheme"><span data-i18n="settings.autoTheme">Follow system theme</span><input type="checkbox" id="auto-theme-toggle"'+autoChecked+'><span class="toggle-slider"></span></label></div>'+
     '<div class="settings-section"><h3>Theme Style</h3>'+
     '<label class="toggle-row"><span>Liquid Glass</span><input type="checkbox" id="liquid-glass-toggle"'+(state.liquidGlass?' checked':'')+'><span class="toggle-slider"></span></label>'+
-    '<p style="color:var(--text-muted);font-size:12px;margin-top:-4px;">Frosted glass effects on the player bar, overlays, modals, and hover states.</p></div>'+
+    '<p style="color:var(--text-muted);font-size: var(--fs-sm);margin-top: -4px;">Frosted glass effects on the player bar, overlays, modals, and hover states.</p></div>'+
     '<div class="settings-section"><h3>Background Brightness</h3>'+
-    '<div class="crossfade-wrap"><span style="font-size:12px;color:var(--text-muted);min-width:30px;" id="bg-brightness-label">'+bgBrightness+'%</span>'+
-    '<input type="range" id="bg-brightness-slider" min="50" max="150" step="5" value="'+bgBrightness+'"><span style="font-size:12px;color:var(--text-muted);">150%</span></div></div>'+
+    '<div class="crossfade-wrap"><span style="font-size: var(--fs-sm);color:var(--text-muted);min-width:30px;" id="bg-brightness-label">'+bgBrightness+'%</span>'+
+    '<input type="range" id="bg-brightness-slider" min="50" max="150" step="5" value="'+bgBrightness+'"><span style="font-size: var(--fs-sm);color:var(--text-muted);">150%</span></div></div>'+
     '<div class="settings-section"><h3>Font Size</h3>'+
     '<div class="anim-speed-wrap" id="font-size-wrap">'+
     fontSizeOpts.map(function(f){return '<button class="anim-speed-btn'+(fontSize===f.value?' active':'')+'" data-size="'+f.value+'">'+f.label+'</button>';}).join('')+
     '</div></div>'+
     '<div class="settings-section"><h3 data-i18n="settings.language">Language</h3><select class="lang-select" id="lang-select">'+langOpts+'</select></div>'+
     '<div class="settings-section"><h3>Custom Colors</h3>'+
-    '<p style="color:var(--text-muted);font-size:12px;margin-bottom:8px;">Override specific CSS variables. Leave default to keep current theme.</p>'+
+    '<p style="color:var(--text-muted);font-size: var(--fs-sm);margin-bottom: var(--sp-2);">Override specific CSS variables. Leave default to keep current theme.</p>'+
     '<div class="theme-slider-row"><label>Background</label><input type="color" id="custom-bg-color" value="'+hexFromVar('--bg')+'"><span class="slider-val" id="custom-bg-label">bg</span></div>'+
     '<div class="theme-slider-row"><label>Cards</label><input type="color" id="custom-card-color" value="'+hexFromVar('--bg-card')+'"><span class="slider-val" id="custom-card-label">card</span></div>'+
     '<div class="theme-slider-row"><label>Text</label><input type="color" id="custom-text-color" value="'+hexFromVar('--text-primary')+'"><span class="slider-val" id="custom-text-label">text</span></div>'+
@@ -238,7 +238,7 @@ function renderAnimationsTab() {
 
   container.innerHTML =
     '<div class="settings-section">'+
-      '<div class="anim-toggle-row" style="border-bottom:1px solid var(--accent-dim);padding-bottom:12px;margin-bottom:12px;">'+
+      '<div class="anim-toggle-row" style="border-bottom:1px solid var(--accent-dim);padding-bottom: var(--sp-3);margin-bottom: var(--sp-3);">'+
         '<span style="font-weight:600;color:var(--text-primary);">All animations</span>'+
         '<button class="toggle-switch'+(allOn?' on':'')+'" id="anim-toggle-all"></button>'+
       '</div>'+
@@ -253,7 +253,7 @@ function renderAnimationsTab() {
     '<div class="anim-toggle-row"><span>Vinyl spin on album art</span><button class="toggle-switch'+(animEnabled.vinylSpin?' on':'')+'" data-anim="vinylSpin"></button></div>'+
     '<div id="vinyl-extras"'+(animEnabled.vinylSpin?'':' style="display:none"')+'>'+
     '<div class="anim-toggle-row"><span>CD hole in center</span><button class="toggle-switch'+(animEnabled.cdHole?' on':'')+'" data-anim="cdHole"></button></div>'+
-    '<div class="anim-toggle-row" style="flex-wrap:wrap;"><span>Vinyl spin speed</span><input type="range" id="vinyl-speed-slider" min="2" max="10" step="1" value="'+state.vinylSpinSpeed+'" style="width:100px;height:4px;"><span style="font-size:12px;color:var(--text-muted);min-width:20px;">'+state.vinylSpinSpeed+'s</span></div>'+
+    '<div class="anim-toggle-row" style="flex-wrap:wrap;"><span>Vinyl spin speed</span><input type="range" id="vinyl-speed-slider" min="2" max="10" step="1" value="'+state.vinylSpinSpeed+'" style="width:100px;height:4px;"><span style="font-size: var(--fs-sm);color:var(--text-muted);min-width:20px;">'+state.vinylSpinSpeed+'s</span></div>'+
     '</div>'+
     '<div class="anim-toggle-row"><span>Glow pulse on play button</span><button class="toggle-switch'+(animEnabled.glowPulse?' on':'')+'" data-anim="glowPulse"></button></div>'+
     '<div class="anim-toggle-row"><span>Visualizer bars</span><button class="toggle-switch'+(animEnabled.eqAnim?' on':'')+'" data-anim="eqAnim"></button></div>'+
@@ -265,9 +265,9 @@ function renderAnimationsTab() {
     speeds.map(function(s){return '<button class="anim-speed-btn'+(state.animSpeed===s?' active':'')+'" data-speed="'+s+'">'+speedLabels[s]+'</button>';}).join('')+
     '</div></div>'+
     '<div class="settings-section"><h3>Visualizer</h3>'+
-    '<div class="anim-toggle-row"><span>Bar count</span><div style="display:flex;align-items:center;gap:8px;"><input type="range" id="viz-bars-slider" min="8" max="128" step="8" value="'+state.vizBars+'" style="width:80px;height:4px;"><span id="viz-bars-label" style="font-size:12px;color:var(--text-muted);min-width:20px;">'+state.vizBars+'</span></div></div>'+
+    '<div class="anim-toggle-row"><span>Bar count</span><div style="display:flex;align-items:center;gap: var(--sp-2);"><input type="range" id="viz-bars-slider" min="8" max="128" step="8" value="'+state.vizBars+'" style="width:80px;height:4px;"><span id="viz-bars-label" style="font-size: var(--fs-sm);color:var(--text-muted);min-width:20px;">'+state.vizBars+'</span></div></div>'+
     '<div class="anim-toggle-row"><span>Mirror mode</span><button class="toggle-switch'+(state.vizMirror?' on':'')+'" id="toggle-viz-mirror"></button></div>'+
-    '<div class="anim-toggle-row" style="flex-wrap:wrap;"><span>Style</span><div class="anim-speed-wrap" style="margin:0;">'+
+    '<div class="anim-toggle-row" style="flex-wrap:wrap;"><span>Style</span><div class="anim-speed-wrap" style="margin: 0;">'+
     vizStyles.map(function(s){return '<button class="anim-speed-btn viz-style-btn'+(state.vizStyle===s?' active':'')+'" data-style="'+s+'">'+vizStyleLabels[s]+'</button>';}).join('')+
     '</div></div>'+
     '</div>'+
@@ -404,7 +404,7 @@ function renderPlaybackTab() {
     '<div class="settings-section"><h3>Equalizer</h3><div class="eq-presets">'+presetHtml+'</div><div class="eq-grid">'+bands+'</div></div>'+
     '<div class="settings-section"><h3 data-i18n="settings.streamQuality">Stream Quality</h3>'+
     '<div class="eq-presets">'+qualityBtns+'</div>'+
-    '<p style="font-size:12px;color:var(--text-muted);margin-top:4px" data-i18n="settings.qualityHint">Requires ffmpeg on the server for transcoding. Otherwise plays original.</p></div>'+
+    '<p style="font-size: var(--fs-sm);color:var(--text-muted);margin-top: var(--sp-1)" data-i18n="settings.qualityHint">Requires ffmpeg on the server for transcoding. Otherwise plays original.</p></div>'+
     '<div class="settings-section"><h3>Gapless Playback</h3>'+
     '<label class="toggle-row"><span>Preload and crossfade next track</span><input type="checkbox" id="gapless-toggle"'+gaplessChecked+'><span class="toggle-slider"></span></label></div>'+
     '<div class="settings-section"><h3>Autoplay / Radio</h3>'+
@@ -412,12 +412,12 @@ function renderPlaybackTab() {
     '<div class="settings-section"><h3>Volume Normalization</h3>'+
     '<label class="toggle-row"><span>Apply ReplayGain volume normalization</span><input type="checkbox" id="volume-norm-toggle"'+volumeNormChecked+'><span class="toggle-slider"></span></label></div>'+
     '<div class="settings-section"><h3>Crossfade</h3>'+
-    '<div class="crossfade-wrap"><span style="font-size:12px;color:var(--text-muted);min-width:30px;">'+state.crossfade+'s</span>'+
-    '<input type="range" id="crossfade-slider" min="0" max="12" step="1" value="'+state.crossfade+'"><span style="font-size:12px;color:var(--text-muted);">12s</span></div></div>'+
+    '<div class="crossfade-wrap"><span style="font-size: var(--fs-sm);color:var(--text-muted);min-width:30px;">'+state.crossfade+'s</span>'+
+    '<input type="range" id="crossfade-slider" min="0" max="12" step="1" value="'+state.crossfade+'"><span style="font-size: var(--fs-sm);color:var(--text-muted);">12s</span></div></div>'+
     '<div class="settings-section"><h3>Sleep Timer</h3>'+
-    '<p style="color:var(--text-secondary);font-size:13px;margin-bottom:8px;">'+(state.sleepTimer?'Timer is active ('+SLEEP_OPTIONS.find(function(o){return o.value===state.sleepTimer.value})?.label+')':'No timer active')+'</p>'+
-    '<button onclick="showSleepTimerPicker()" class="btn-secondary" style="padding:6px 16px;font-size:13px;border-radius:20px;border:1px solid var(--text-muted);background:transparent;color:var(--text-secondary);cursor:pointer;">'+(state.sleepTimer?'Change Timer':'Set Timer')+'</button>'+
-    (state.sleepTimer?' <button onclick="cancelSleepTimer()" class="btn-secondary" style="padding:6px 16px;font-size:13px;border-radius:20px;border:1px solid var(--danger);color:var(--danger);background:transparent;cursor:pointer;">Cancel</button>':'')+
+    '<p style="color:var(--text-secondary);font-size: var(--fs-md);margin-bottom: var(--sp-2);">'+(state.sleepTimer?'Timer is active ('+SLEEP_OPTIONS.find(function(o){return o.value===state.sleepTimer.value})?.label+')':'No timer active')+'</p>'+
+    '<button onclick="showSleepTimerPicker()" class="btn-secondary" style="padding: var(--sp-2) var(--sp-4);font-size: var(--fs-md);border-radius: var(--radius-pill);border:1px solid var(--text-muted);background:transparent;color:var(--text-secondary);cursor:pointer;">'+(state.sleepTimer?'Change Timer':'Set Timer')+'</button>'+
+    (state.sleepTimer?' <button onclick="cancelSleepTimer()" class="btn-secondary" style="padding: var(--sp-2) var(--sp-4);font-size: var(--fs-md);border-radius: var(--radius-pill);border:1px solid var(--danger);color:var(--danger);background:transparent;cursor:pointer;">Cancel</button>':'')+
     '</div>';
 
   qsa('.eq-preset-btn', container).forEach(function(el) {
@@ -497,18 +497,18 @@ function renderLastfmTab() {
     if (status.connected) {
       container.innerHTML =
         '<div class="settings-section"><h3>Last.fm Scrobbling</h3>'+
-        '<p style="color:var(--text-secondary);margin-bottom:12px;">Connected as <strong>'+esc(status.username)+'</strong></p>'+
-        '<button onclick="disconnectLastfm()" class="btn-secondary" style="padding:6px 16px;font-size:13px;border-radius:20px;border:1px solid var(--danger);color:var(--danger);background:transparent;cursor:pointer;">Disconnect</button>'+
+        '<p style="color:var(--text-secondary);margin-bottom: var(--sp-3);">Connected as <strong>'+esc(status.username)+'</strong></p>'+
+        '<button onclick="disconnectLastfm()" class="btn-secondary" style="padding: var(--sp-2) var(--sp-4);font-size: var(--fs-md);border-radius: var(--radius-pill);border:1px solid var(--danger);color:var(--danger);background:transparent;cursor:pointer;">Disconnect</button>'+
         '</div>';
     } else {
       container.innerHTML =
         '<div class="settings-section"><h3>Last.fm Scrobbling</h3>'+
-        '<p style="color:var(--text-muted);margin-bottom:12px;">Connect your Last.fm account to scrobble your listens.</p>'+
-        '<div style="display:flex;flex-direction:column;gap:8px;max-width:300px;">'+
-        '<input type="text" id="lastfm-username" placeholder="Last.fm username" style="padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text-primary);">'+
-        '<input type="password" id="lastfm-password" placeholder="Password" style="padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text-primary);">'+
-        '<button onclick="connectLastfm()" class="btn-primary" style="padding:8px;border-radius:20px;background:var(--accent);color:white;border:none;cursor:pointer;">Connect</button>'+
-        '<p id="lastfm-error" style="color:var(--danger);font-size:13px;display:none;"></p>'+
+        '<p style="color:var(--text-muted);margin-bottom: var(--sp-3);">Connect your Last.fm account to scrobble your listens.</p>'+
+        '<div style="display:flex;flex-direction:column;gap: var(--sp-2);max-width:300px;">'+
+        '<input type="text" id="lastfm-username" placeholder="Last.fm username" style="padding: var(--sp-2);border-radius: var(--radius-md);border:1px solid var(--border);background:var(--bg);color:var(--text-primary);">'+
+        '<input type="password" id="lastfm-password" placeholder="Password" style="padding: var(--sp-2);border-radius: var(--radius-md);border:1px solid var(--border);background:var(--bg);color:var(--text-primary);">'+
+        '<button onclick="connectLastfm()" class="btn-primary" style="padding: var(--sp-2);border-radius: var(--radius-pill);background:var(--accent);color:var(--accent-text);border:none;cursor:pointer;">Connect</button>'+
+        '<p id="lastfm-error" style="color:var(--danger);font-size: var(--fs-md);display:none;"></p>'+
         '</div>'+
         '</div>';
     }
@@ -557,8 +557,8 @@ function renderAboutTab() {
     '<div class="about-section"><h3>Moidify</h3>'+
     verEl.outerHTML +
     '<div class="about-row"><span>Database</span><span class="about-val">SQLite</span></div>'+
-    '<div class="about-row"><span>Music folder</span><span class="about-val" style="font-size:11px;">music/</span></div>'+
-    '<div class="about-row"><span>Admin</span><span class="about-val"><a href="/admin" style="color:var(--accent);text-decoration:none;font-size:13px;">Open &rarr;</a></span></div>'+
+    '<div class="about-row"><span>Music folder</span><span class="about-val" style="font-size: var(--fs-xs);">music/</span></div>'+
+    '<div class="about-row"><span>Admin</span><span class="about-val"><a href="/admin" style="color:var(--accent);text-decoration:none;font-size: var(--fs-md);">Open &rarr;</a></span></div>'+
     '</div>'+
     '<div class="about-section"><h3>Keyboard Shortcuts</h3>'+
     '<div class="about-row"><span>Play/Pause</span><span class="about-val"><kbd>Space</kbd></span></div>'+
@@ -646,7 +646,7 @@ function renderShortcutsTab() {
     'queue': 'Q',
     'escape': 'Escape',
   };
-  var html = '<div class="settings-section"><h3>Custom Keyboard Shortcuts</h3><p style="color:var(--text-muted);font-size:13px;margin-bottom:12px;">Click a shortcut to rebind. Press <kbd>Esc</kbd> to clear.</p>';
+  var html = '<div class="settings-section"><h3>Custom Keyboard Shortcuts</h3><p style="color:var(--text-muted);font-size: var(--fs-md);margin-bottom: var(--sp-3);">Click a shortcut to rebind. Press <kbd>Esc</kbd> to clear.</p>';
   for (var action in defaults) {
     var val = customKeys[action] || defaults[action];
     html += '<div class="shortcut-row" data-action="'+action+'"><span class="shortcut-label">'+action.replace('-',' ').replace(/\b\w/g,function(l){return l.toUpperCase();})+'</span>'+
@@ -674,9 +674,9 @@ function renderAdvancedTab() {
   var container = document.getElementById('tab-advanced');
   var customCss = localStorage.getItem('moidify_custom_css') || '';
   container.innerHTML =
-    '<div class="settings-section"><h3>Custom CSS</h3><p style="color:var(--text-muted);font-size:13px;margin-bottom:8px;">Paste custom CSS to override any styles. Changes apply immediately.</p>'+
+    '<div class="settings-section"><h3>Custom CSS</h3><p style="color:var(--text-muted);font-size: var(--fs-md);margin-bottom: var(--sp-2);">Paste custom CSS to override any styles. Changes apply immediately.</p>'+
     '<textarea id="custom-css-editor" class="css-editor" spellcheck="false">'+esc(customCss)+'</textarea></div>'+
-    '<div class="settings-section"><h3>Reset to Defaults</h3><p style="color:var(--text-muted);font-size:13px;margin-bottom:8px;">Reset all settings to their default values. This cannot be undone.</p>'+
+    '<div class="settings-section"><h3>Reset to Defaults</h3><p style="color:var(--text-muted);font-size: var(--fs-md);margin-bottom: var(--sp-2);">Reset all settings to their default values. This cannot be undone.</p>'+
     '<button class="reset-defaults-btn" id="reset-defaults-btn">Reset All Settings</button></div>';
   var editor = document.getElementById('custom-css-editor');
   if (editor) {

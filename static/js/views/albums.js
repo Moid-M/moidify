@@ -11,7 +11,7 @@ async function renderAlbums(navId) {
   var viewIcon = isGrid ? iconListView() : iconGridView();
   var viewLabel = isGrid ? 'List' : 'Grid';
   content.innerHTML = '<div class="content-header"><div class="view-title">Albums</div>'+
-    '<div style="display:flex;gap:8px;align-items:center"><button id="group-toggle" class="icon-btn'+(state.albumGrouping?' active':'')+'" title="Group album versions">'+iconCollapse()+'</button><button id="view-toggle" class="icon-btn" title="'+viewLabel+' view">'+viewIcon+'</button></div></div><div class="album-'+(isGrid?'grid':'list')+'"></div>';
+    '<div style="display:flex;gap: var(--sp-2);align-items:center"><button id="group-toggle" class="icon-btn'+(state.albumGrouping?' active':'')+'" title="Group album versions">'+iconCollapse()+'</button><button id="view-toggle" class="icon-btn" title="'+viewLabel+' view">'+viewIcon+'</button></div></div><div class="album-'+(isGrid?'grid':'list')+'"></div>';
   var container = qs('.album-'+(isGrid?'grid':'list'));
   try {
     var url = state.albumGrouping ? '/api/albums?grouped=true' : '/api/albums';
@@ -111,7 +111,7 @@ function renderAlbumItem(container, album, isGrid) {
     row.className = 'track-row';
     var coverUrl = '/api/cover/' + album.cover_track_id;
     row.innerHTML =
-      '<span class="track-num"><img src="'+coverUrl+'" alt="" class="album-list-cover" loading="lazy"><button class="album-pin-btn'+(isPinned?' pinned':'')+'" data-album="'+escAttr(album.album)+'" style="background:none;border:none;cursor:pointer;padding:0;color:var(--text-muted);margin-left:4px;display:inline-flex;">'+iconPin()+'</button></span>'+
+      '<span class="track-num"><img src="'+coverUrl+'" alt="" class="album-list-cover" loading="lazy"><button class="album-pin-btn'+(isPinned?' pinned':'')+'" data-album="'+escAttr(album.album)+'" style="background:none;border:none;cursor:pointer;padding: 0;color:var(--text-muted);margin-left: var(--sp-1);display:inline-flex;">'+iconPin()+'</button></span>'+
       '<span class="track-title">'+esc(album.album)+'</span>'+
       '<span class="track-artist">'+esc(album.artist||'Unknown Artist')+'</span>'+
       '<span class="track-album">'+(album.track_count||'')+' tracks</span>'+
@@ -132,7 +132,7 @@ async function renderAlbumDetail(data, navId) {
     if (state._navId !== navId) return;
     var first = albumTracks[0]||{};
     var yearStr = first.year ? '<div class="album-detail-year">'+esc(first.year)+'</div>' : '';
-    content.innerHTML = '<div class="album-detail-header"><img src="/api/cover/'+(first.id||0)+'" alt=""><div class="album-detail-meta"><div class="album-detail-title">'+esc(data.album)+'</div><div class="album-detail-artist">'+esc(data.artist||'Unknown Artist')+'</div>'+yearStr+'</div><div style="display:flex;gap:8px;align-items:center"><button class="shuffle-view-btn" id="album-play-btn" title="Play All">'+iconPlay()+' <span>Play All</span></button><button class="shuffle-play-btn" id="album-shuffle-btn" title="Shuffle Album">'+iconShuffle()+' <span>Shuffle</span></button><button class="icon-btn" id="album-share-btn" title="Share album">'+iconShare()+'</button></div></div><div class="track-list">'+trackHeaderHTML()+'</div>';
+    content.innerHTML = '<div class="album-detail-header"><img src="/api/cover/'+(first.id||0)+'" alt=""><div class="album-detail-meta"><div class="album-detail-title">'+esc(data.album)+'</div><div class="album-detail-artist">'+esc(data.artist||'Unknown Artist')+'</div>'+yearStr+'</div><div style="display:flex;gap: var(--sp-2);align-items:center"><button class="shuffle-view-btn" id="album-play-btn" title="Play All">'+iconPlay()+' <span>Play All</span></button><button class="shuffle-play-btn" id="album-shuffle-btn" title="Shuffle Album">'+iconShuffle()+' <span>Shuffle</span></button><button class="icon-btn" id="album-share-btn" title="Share album">'+iconShare()+'</button></div></div><div class="track-list">'+trackHeaderHTML()+'</div>';
     var list = qs('.track-list');
     albumTracks.forEach(function(t,i) { list.appendChild(createTrackRow(t,i,albumTracks)); });
     state.currentTracks = albumTracks; state.currentQueue = albumTracks; state._favedFlag = false;

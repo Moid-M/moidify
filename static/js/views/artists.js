@@ -34,7 +34,7 @@ async function renderArtists(navId) {
 
 async function renderArtistTracks(artist, navId) {
   var content = document.getElementById('content');
-  content.innerHTML = '<div class="album-detail-header" style="margin-bottom:16px;"><img src="/api/artist-image/'+encodeURIComponent(artist)+'" alt="" style="width:80px;height:80px;border-radius:50%;object-fit:cover;"><div class="album-detail-meta"><div class="album-detail-title">'+esc(artist)+'</div></div></div><div class="track-list-filter"><input type="text" id="track-filter-input" class="track-filter-input" placeholder="Filter tracks..." oninput="filterTrackList(this.value)"></div>';
+  content.innerHTML = '<div class="album-detail-header" style="margin-bottom: var(--sp-4);"><img src="/api/artist-image/'+encodeURIComponent(artist)+'" alt="" style="width:80px;height:80px;border-radius:50%;object-fit:cover;"><div class="album-detail-meta"><div class="album-detail-title">'+esc(artist)+'</div></div></div><div class="track-list-filter"><input type="text" id="track-filter-input" class="track-filter-input" placeholder="Filter tracks..." oninput="filterTrackList(this.value)"></div>';
   try {
     var filtered = await apiJson('/api/artists/tracks?artist='+encodeURIComponent(artist));
     if (state._navId !== navId) return;

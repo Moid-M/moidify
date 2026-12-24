@@ -138,7 +138,7 @@ function showContextMenu(event, track, queue, index) {
 
   if (state.user && state.playlists.length>0) {
     html += '<div class="context-menu-divider"></div>';
-    html += '<div class="context-menu-item" style="cursor:default;color:var(--text-muted);font-size:12px;text-transform:uppercase;letter-spacing:1px;">Add to Playlist</div>';
+    html += '<div class="context-menu-item" style="cursor:default;color:var(--text-muted);font-size: var(--fs-sm);text-transform:uppercase;letter-spacing:1px;">Add to Playlist</div>';
     state.playlists.forEach(function(pl){html+='<div class="context-menu-item" data-action="add-pl" data-pl="'+pl.id+'"><span class="cmi-icon">'+iconPlus()+'</span> '+esc(pl.name)+'</div>';});
   }
 

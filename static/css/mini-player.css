@@ -11,7 +11,7 @@
 }
 body.light-mode #nowplaying-overlay { box-shadow: 0 4px 20px rgba(0,0,0,0.12); }
 #np-overlay {
-  padding: 8px;
+  padding: var(--sp-2);
   backdrop-filter: blur(12px);
   min-width: 280px;
   animation: mini-in 0.25s ease-out;
@@ -20,7 +20,7 @@ body.light-mode #nowplaying-overlay { box-shadow: 0 4px 20px rgba(0,0,0,0.12); }
 #mini-player-body {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--sp-3);
 }
 #mini-cover {
   width: 40px; height: 40px;
@@ -33,7 +33,7 @@ body.light-mode #nowplaying-overlay { box-shadow: 0 4px 20px rgba(0,0,0,0.12); }
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: var(--sp-0);
 }
 #mini-title {
   font-size: var(--fs-md);
@@ -52,7 +52,7 @@ body.light-mode #nowplaying-overlay { box-shadow: 0 4px 20px rgba(0,0,0,0.12); }
 #mini-controls {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--sp-0);
   flex-shrink: 0;
 }
 #mini-controls .ctrl-btn {
@@ -60,7 +60,7 @@ body.light-mode #nowplaying-overlay { box-shadow: 0 4px 20px rgba(0,0,0,0.12); }
   border: none;
   color: var(--text-primary);
   cursor: pointer;
-  padding: 4px;
+  padding: var(--sp-1);
   border-radius: var(--radius-md);
   display: flex;
   align-items: center;
@@ -72,13 +72,13 @@ body.light-mode #nowplaying-overlay { box-shadow: 0 4px 20px rgba(0,0,0,0.12); }
   border: none;
   color: var(--text-muted);
   cursor: pointer;
-  padding: 4px 6px;
+  padding: var(--sp-1) var(--sp-2);
   font-size: var(--fs-lg);
   line-height: 1;
   border-radius: var(--radius-md);
   transition: background 0.15s;
   flex-shrink: 0;
-  margin-left: 2px;
+  margin-left: var(--sp-0);
 }
 #mini-close:hover { background: var(--bg-hover); color: var(--text-primary); }
 #app.has-queue #mini-player { right: calc(var(--queue-w, 260px) + 16px); }

@@ -9,11 +9,11 @@
   z-index: 99999;
   display: flex;
   flex-direction: column-reverse;
-  gap: 8px;
+  gap: var(--sp-2);
   pointer-events: none;
 }
 .toast {
-  padding: 10px 16px;
+  padding: var(--sp-3) var(--sp-4);
   border-radius: var(--radius-md);
   font-size: var(--fs-md);
   color: var(--text-primary);

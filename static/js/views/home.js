@@ -189,6 +189,6 @@ async function renderHome(navId) {
     else if (data.recommended_tracks && data.recommended_tracks.length) seedId = data.recommended_tracks[0].id;
     if (seedId) updateBackdrop(seedId);
   }).catch(function() {
-    document.getElementById('home-feed').innerHTML = '<div style="text-align:center;padding:60px 20px;color:var(--text-muted);">Failed to load home feed</div>';
+    document.getElementById('home-feed').innerHTML = '<div style="text-align:center;padding: var(--sp-10) var(--sp-5);color:var(--text-muted);">Failed to load home feed</div>';
   });
 }

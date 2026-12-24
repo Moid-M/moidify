@@ -64,7 +64,7 @@ function showTrackInfo(track) {
     (track.track_number ? '<tr><td data-i18n="common.number">#</td><td>'+track.track_number+'</td></tr>' : '')+
     (track.genre ? '<tr><td>Genre</td><td>'+esc(track.genre)+'</td></tr>' : '')+
     (track.duration ? '<tr><td data-i18n="trackInfo.duration">Duration</td><td>'+formatTime(track.duration)+'</td></tr>' : '')+
-    (track.file_path ? '<tr><td data-i18n="trackInfo.filePath">File Path</td><td style="font-size:11px;word-break:break-all;">'+esc(track.file_path)+'</td></tr>' : '')+
+    (track.file_path ? '<tr><td data-i18n="trackInfo.filePath">File Path</td><td style="font-size: var(--fs-xs);word-break:break-all;">'+esc(track.file_path)+'</td></tr>' : '')+
     (track.play_count != null ? '<tr><td data-i18n="trackInfo.playCount">Play Count</td><td>'+track.play_count+'</td></tr>' : '')+
     (track.created_at ? '<tr><td data-i18n="trackInfo.added">Added</td><td>'+esc(track.created_at)+'</td></tr>' : '')+
     '</table></div>'+

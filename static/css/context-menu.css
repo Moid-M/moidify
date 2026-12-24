@@ -4,7 +4,7 @@
   background: var(--bg-elevated);
   border: 1px solid var(--player-border);
   border-radius: var(--radius-md);
-  padding: 6px 0;
+  padding: var(--sp-2) 0;
   z-index: 200;
   min-width: 210px;
   max-width: 280px;
@@ -19,17 +19,17 @@
 body.light-mode #context-menu { box-shadow: 0 4px 20px rgba(0,0,0,0.15); }
 
 .context-menu-item {
-  padding: 10px 16px;
+  padding: var(--sp-3) var(--sp-4);
   cursor: pointer;
   font-size: var(--fs-base);
   color: var(--text-secondary);
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--sp-3);
   transition: 0.1s;
 }
 .context-menu-item:hover { background: var(--accent-dim); color: var(--text-primary); }
 .context-menu-item .cmi-icon { display: flex; align-items: center; width: 20px; justify-content: center; }
 .context-menu-item .cmi-icon svg { width: 16px; height: 16px; display: block; }
-.context-menu-divider { height: 1px; background: var(--player-border); margin: 4px 0; }
+.context-menu-divider { height: 1px; background: var(--player-border); margin: var(--sp-1) 0; }
 

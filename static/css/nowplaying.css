@@ -27,12 +27,12 @@
 
 .np-header {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 24px 32px;
+  padding: var(--sp-6) var(--sp-7);
   flex-shrink: 0;
 }
 
 .np-info {
-  display: flex; flex-direction: column; gap: 2px;
+  display: flex; flex-direction: column; gap: var(--sp-0);
 }
 #np-title {
   font-size: var(--fs-xl); font-weight: 700;
@@ -46,14 +46,14 @@
 #np-body {
   flex: 1;
   display: flex; align-items: center; justify-content: center;
-  gap: 48px;
+  gap: var(--sp-9);
   overflow: hidden;
-  padding: 0 48px;
+  padding: 0 var(--sp-9);
 }
 
 #np-cover-wrap {
   flex: 0 0 auto;
-  display: flex; flex-direction: column; align-items: center; gap: 14px;
+  display: flex; flex-direction: column; align-items: center; gap: var(--sp-4);
   max-width: 320px;
 }
 #np-cover {
@@ -62,7 +62,7 @@
   box-shadow: 0 18px 50px rgba(0,0,0,0.55);
 }
 .np-track-meta {
-  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  display: flex; flex-direction: column; align-items: center; gap: var(--sp-1);
   text-align: center;
 }
 .np-track-meta #np-title {
@@ -85,7 +85,7 @@
   color: #fff;
   text-align: center;
   scroll-behavior: smooth;
-  padding: 20px 0;
+  padding: var(--sp-5) 0;
 }
 
 
@@ -94,7 +94,7 @@
 #np-lyrics-content::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: var(--radius-xs); }
 
 #np-lyrics-content .lyrics-line {
-  padding: 6px 0;
+  padding: var(--sp-2) 0;
   transition: color 0.4s ease, opacity 0.4s ease, transform 0.4s ease;
   opacity: 0.4;
   transform: scale(0.96);
@@ -114,9 +114,9 @@
 
 .np-footer {
   display: flex; flex-direction: column; align-items: center;
-  padding: 16px 32px 32px;
+  padding: var(--sp-4) var(--sp-7) var(--sp-7);
   flex-shrink: 0;
-  gap: 12px;
+  gap: var(--sp-3);
 }
 
 #np-progress-wrap {
@@ -145,11 +145,11 @@
 .np-times {
   display: flex; justify-content: space-between;
   font-size: var(--fs-sm); color: rgba(255,255,255,0.4);
-  margin-top: 6px;
+  margin-top: var(--sp-2);
 }
 
 #np-controls {
-  display: flex; align-items: center; gap: 32px;
+  display: flex; align-items: center; gap: var(--sp-7);
 }
 #np-controls .ctrl-btn {
   width: 44px; height: 44px;
@@ -177,7 +177,7 @@
   display: inline-block;
   opacity: 0.32;
   transition: opacity 0.25s ease, transform 0.25s ease, color 0.25s ease;
-  margin: 0 2px;
+  margin: 0 var(--sp-0);
 }
 #np-lyrics-content .lyrics-word.sung { opacity: 0.72; }
 #np-lyrics-content .lyrics-word.active {

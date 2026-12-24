@@ -88,7 +88,7 @@ async function fetchLyrics(track) {
   if (gen !== _lyricsGen) return; // stale response — user switched tracks
 
   if (!lyricsText) {
-    content.innerHTML = '<div class="lyrics-placeholder"><svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.3"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><p>No lyrics found</p><p style="font-size:13px;color:var(--text-muted);margin-top:4px;">Click retry to search again</p><button onclick="fetchLyrics(state.queue[state.currentIndex])" class="btn-secondary" style="margin-top:12px;">Retry</button></div>';
+    content.innerHTML = '<div class="lyrics-placeholder"><svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.3"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><p>No lyrics found</p><p style="font-size: var(--fs-md);color:var(--text-muted);margin-top: var(--sp-1);">Click retry to search again</p><button onclick="fetchLyrics(state.queue[state.currentIndex])" class="btn-secondary" style="margin-top: var(--sp-3);">Retry</button></div>';
     window.currentLyrics = [];
     window.currentLyricsText = '';
     if (typeof renderNowPlayingLyrics === 'function') renderNowPlayingLyrics();

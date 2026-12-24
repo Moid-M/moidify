@@ -197,7 +197,7 @@ function setupEvents() {
           if (d.ok) {
             loadPlaylists();
             navigate('playlist', d.playlist_id);
-            showModal('<div style="text-align:center;padding:20px;"><h2>Import complete</h2><p style="color:var(--text-secondary);margin-top:8px;">Matched '+d.matched+' of '+d.total+' tracks</p><div class="modal-actions" style="margin-top:16px;"><button onclick="closeModal()" class="btn-secondary">OK</button></div></div>');
+            showModal('<div style="text-align:center;padding: var(--sp-5);"><h2>Import complete</h2><p style="color:var(--text-secondary);margin-top: var(--sp-2);">Matched '+d.matched+' of '+d.total+' tracks</p><div class="modal-actions" style="margin-top: var(--sp-4);"><button onclick="closeModal()" class="btn-secondary">OK</button></div></div>');
           } else {
             alert('Import failed: ' + (d.detail || 'Unknown error'));
           }

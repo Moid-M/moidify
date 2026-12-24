@@ -19,10 +19,10 @@ async function renderPlaylistDetail(playlistId, navId) {
       }
     }
 
-    content.innerHTML = '<div class="pl-header">'+collageHtml+'<div class="pl-meta"><div class="content-header" style="margin:0;padding:0"><div class="view-title">'+esc(playlistName?playlistName.name:'Playlist')+'</div>'+
-      '<div style="display:flex;gap:8px"><button id="share-pl-btn" class="icon-btn" title="Share playlist">'+iconShare()+'</button><button id="export-pl-btn" class="icon-btn" title="Export playlist">'+iconDownload()+'</button></div></div>'+
-      '<p style="color:var(--text-muted);font-size:13px;margin:4px 0 0;">'+tracks.length+' tracks</p></div></div>'+
-      '<div id="share-pl-status" style="display:none;padding:10px 14px;background:var(--bg-el);border-radius:var(--radius);margin-bottom:12px;font-size:13px;align-items:center;gap:10px"></div>'+
+    content.innerHTML = '<div class="pl-header">'+collageHtml+'<div class="pl-meta"><div class="content-header" style="margin: 0;padding: 0"><div class="view-title">'+esc(playlistName?playlistName.name:'Playlist')+'</div>'+
+      '<div style="display:flex;gap: var(--sp-2)"><button id="share-pl-btn" class="icon-btn" title="Share playlist">'+iconShare()+'</button><button id="export-pl-btn" class="icon-btn" title="Export playlist">'+iconDownload()+'</button></div></div>'+
+      '<p style="color:var(--text-muted);font-size: var(--fs-md);margin: var(--sp-1) 0 0;">'+tracks.length+' tracks</p></div></div>'+
+      '<div id="share-pl-status" style="display:none;padding: var(--sp-3) var(--sp-4);background:var(--bg-el);border-radius:var(--radius);margin-bottom: var(--sp-3);font-size: var(--fs-md);align-items:center;gap: var(--sp-3)"></div>'+
       '<div class="track-list-filter"><input type="text" id="track-filter-input" class="track-filter-input" placeholder="Filter tracks..." oninput="filterTrackList(this.value)"></div>';
     if (tracks.length===0) { content.innerHTML += emptyState({ title: 'This playlist is empty.' }); return; }
     var list = document.createElement('div'); list.className = 'track-list';

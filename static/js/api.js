@@ -200,7 +200,7 @@ function showPlaylistFolderMenu(event, playlistId) {
   html += '<div class="context-menu-item" data-action="playlist-export-m3u"><span class="cmi-icon">'+iconDownload()+'</span> Export M3U</div>';
   html += '<div class="context-menu-item" data-action="playlist-export-json"><span class="cmi-icon">'+iconDownload()+'</span> Export JSON</div>';
   html += '<div class="context-menu-divider"></div>';
-  html += '<div class="context-menu-item" style="cursor:default;color:var(--text-muted);font-size:12px;text-transform:uppercase;letter-spacing:1px;">Move to folder</div>';
+  html += '<div class="context-menu-item" style="cursor:default;color:var(--text-muted);font-size: var(--fs-sm);text-transform:uppercase;letter-spacing:1px;">Move to folder</div>';
   html += '<div class="context-menu-item" data-action="move-folder" data-folder="">None</div>';
   menu.innerHTML = html;
   // Load folders and append

@@ -55,8 +55,8 @@ body.light-mode .home-hero::before {
   isolation: isolate;
   overflow: hidden;
   border-radius: var(--radius-xl);
-  padding: 34px 34px 30px;
-  margin-bottom: 34px;
+  padding: var(--sp-7) var(--sp-7) var(--sp-7);
+  margin-bottom: var(--sp-7);
   background: linear-gradient(155deg, var(--bg-elevated) 0%, var(--bg-card) 55%, var(--bg) 100%);
   box-shadow: var(--shadow-md);
 }
@@ -99,7 +99,7 @@ body.light-mode .home-hero::before {
   text-transform: uppercase;
   color: var(--text-secondary);
   opacity: 0.75;
-  margin-bottom: 10px;
+  margin-bottom: var(--sp-3);
 }
 .home-hero-title {
   font-size: clamp(var(--fs-3xl), 4vw, var(--fs-5xl));
@@ -109,13 +109,13 @@ body.light-mode .home-hero::before {
   color: var(--text-primary);
 }
 .home-hero-sub {
-  margin-top: 12px;
+  margin-top: var(--sp-3);
   max-width: 46ch;
   font-size: var(--fs-base);
   line-height: 1.6;
   color: var(--text-secondary);
 }
-.home-hero-empty { display: none; margin-top: 16px; }
+.home-hero-empty { display: none; margin-top: var(--sp-4); }
 .home-hero.is-empty .home-hero-empty { display: block; }
 .home-hero.is-empty .home-quick { display: none; }
 
@@ -127,7 +127,7 @@ body.light-mode .home-hero::before {
   font: inherit;
   font-size: var(--fs-md);
   font-weight: 700;
-  padding: 11px 22px;
+  padding: var(--sp-3) var(--sp-6);
   border-radius: var(--radius-pill);
   cursor: pointer;
   transition: background 0.16s ease, transform 0.16s ease, border-color 0.16s ease;
@@ -144,15 +144,15 @@ body.light-mode .home-hero::before {
 .home-quick {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 24px;
+  gap: var(--sp-3);
+  margin-top: var(--sp-6);
 }
 .quick-tile {
   appearance: none;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 18px;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-5);
   border-radius: var(--radius-pill);
   border: 1px solid rgba(255, 255, 255, 0.09);
   background: rgba(255, 255, 255, 0.07);
@@ -181,7 +181,7 @@ body.light-mode .quick-tile:hover {
 /* ---- B. Cards: lift, artwork scale, play affordance ---------------------- */
 .home-card {
   background: var(--bg-card);
-  padding: 12px;
+  padding: var(--sp-3);
   border-radius: var(--radius-lg);
   transition: background 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
 }
@@ -194,7 +194,7 @@ body.light-mode .quick-tile:hover {
   position: relative;
   overflow: hidden;
   border-radius: var(--radius);
-  margin-bottom: 10px;
+  margin-bottom: var(--sp-3);
   background: var(--bg-hover);
 }
 .home-card-media .home-card-img {
@@ -290,22 +290,22 @@ body.light-mode #player-bar {
      remainder. */
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) max-content;
   align-items: center;
-  padding: 0 22px;
+  padding: 0 var(--sp-6);
 }
 .player-center {
   width: 100%;
   max-width: 680px;
   margin: 0 auto;
-  gap: 6px;
+  gap: var(--sp-2);
 }
-.player-controls { gap: 8px; }
+.player-controls { gap: var(--sp-2); }
 
 /* The seek row now sits under the transport, owned by the centre column. */
 .player-center .player-seek-bar {
   width: 100%;
   padding: 0;
   height: 16px;
-  gap: 12px;
+  gap: var(--sp-3);
 }
 .player-center .player-seek-bar span { min-width: 42px; font-size: var(--fs-xs); }
 
@@ -325,7 +325,7 @@ body.light-mode #player-bar {
 /* Transport buttons: lift on hover, press on click. */
 .ctrl-btn {
   position: relative;
-  padding: 8px;
+  padding: var(--sp-2);
   transition: color 0.18s ease, background 0.18s ease,
               transform 0.18s cubic-bezier(0.2, 0.7, 0.3, 1);
 }
@@ -355,7 +355,7 @@ body.light-mode .ctrl-btn:hover { background: rgba(0, 0, 0, 0.07); }
 .play-btn {
   width: 44px;
   height: 44px;
-  margin: 0 4px;
+  margin: 0 var(--sp-1);
   box-shadow: var(--shadow-sm);
   transition: transform 0.2s cubic-bezier(0.2, 0.7, 0.3, 1),
               background 0.2s ease, box-shadow 0.2s ease;
@@ -365,7 +365,7 @@ body.light-mode .ctrl-btn:hover { background: rgba(0, 0, 0, 0.07); }
 
 #speed-btn {
   border-radius: var(--radius-pill);
-  padding: 5px 9px;
+  padding: var(--sp-1) var(--sp-2);
   min-width: 36px;
   font-variant-numeric: tabular-nums;
 }
@@ -408,7 +408,7 @@ body.light-mode .ctrl-btn:hover { background: rgba(0, 0, 0, 0.07); }
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  padding: 2px 7px;
+  padding: var(--sp-0) var(--sp-2);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   opacity: 0;
@@ -425,10 +425,10 @@ body.light-mode .ctrl-btn:hover { background: rgba(0, 0, 0, 0.07); }
   .player-body {
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) max-content;
   }
-  .player-controls { gap: 4px; }
-  .ctrl-btn { padding: 6px; }
-  #speed-btn { min-width: 30px; padding: 4px 7px; }
-  .play-btn { margin: 0 2px; }
+  .player-controls { gap: var(--sp-1); }
+  .ctrl-btn { padding: var(--sp-2); }
+  #speed-btn { min-width: 30px; padding: var(--sp-1) var(--sp-2); }
+  .play-btn { margin: 0 var(--sp-0); }
   .player-controls #rewind-btn,
   .player-controls #forward-btn { display: none; }
 }

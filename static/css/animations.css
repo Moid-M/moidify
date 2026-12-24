@@ -57,7 +57,7 @@
 .eq-anim {
   display: flex;
   align-items: flex-end;
-  gap: 2px;
+  gap: var(--sp-0);
   height: 20px;
   opacity: 0.7;
 }
@@ -102,7 +102,7 @@
 .ctrl-btn:active svg, .play-btn:active svg { animation: btn-bounce 0.15s ease; }
 
 /* ---- Player EQ visualizer ---- */
-.player-eq { margin-left: -4px; margin-right: 2px; }
+.player-eq { margin-left: -4px; margin-right: var(--sp-0); }
 .player-eq span { width: 2px; height: 12px; }
 
 /* ---- Animations controlled by settings ---- */
