@@ -122,7 +122,10 @@ if [[ -z "$FORCE_MODE" ]]; then
   else
     input=""
     if [[ -t 0 || -c /dev/tty ]]; then
-      { read -r -p "  Do you want to compile the app from source? [no]: " input; } </dev/tty 2>/dev/null || input=""
+      # read -p prints its prompt to stderr, so a 2>/dev/null here would
+      # swallow the question and leave the script looking hung on input.
+      printf '  Do you want to compile the app from source? [no]: ' >&2
+      read -r input </dev/tty 2>/dev/null || input=""
     fi
     input="${input:-no}"
     input="${input,,}"

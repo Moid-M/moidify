@@ -87,7 +87,10 @@ _check_connectivity() {
 _confirm() {
   local q="$1" default="${2:-Y}" input=""
   if [[ -t 0 ]] || [[ -c /dev/tty ]]; then
-    { read -r -p "  $q [$default]: " input; } </dev/tty 2>/dev/null || input="$default"
+    # Prompt explicitly: read -p writes to stderr, which used to be sent to
+    # /dev/null together with this read - the question never reached the user.
+    printf '  %s [%s]: ' "$q" "$default" >&2
+    read -r input </dev/tty 2>/dev/null || input="$default"
   fi
   input="${input:-$default}"; input="${input,,}"
   [[ "$input" == "y" || "$input" == "yes" ]]
@@ -99,7 +102,8 @@ _ask_choice() {
   local q="$1" allowed="$2" input=""
   while true; do
     if [[ -t 0 ]] || [[ -c /dev/tty ]]; then
-      { read -r -p "  ${BOLD}${YELLOW}>${NC} $q ${DIM}(type one, then press Enter)${NC}: " input; } </dev/tty 2>/dev/null || input=""
+      printf '  %s%s%s%s %s %s%s%s: ' "${BOLD}" "${YELLOW}" ">" "${NC}" "$q" "${DIM}" "(type one, then press Enter)" "${NC}" >&2
+      read -r input </dev/tty 2>/dev/null || input=""
     else
       input=""
     fi
