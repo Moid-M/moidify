@@ -332,7 +332,7 @@ body.theme-liquid-glass .playlist-item.active {
 /* ---- Buttons ---- */
 body.theme-liquid-glass .ctrl-btn {
   background: transparent;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   transition: background 0.2s, transform 0.15s;
 }
 

@@ -16,7 +16,7 @@
   height: 20px;
 }
 .player-seek-bar span {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -58,7 +58,7 @@
   top: 50%;
   width: 12px;
   height: 12px;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: var(--accent);
   transform: translate(-50%, -50%);
   pointer-events: none;
@@ -74,7 +74,7 @@
   -webkit-appearance: none;
   appearance: none;
   background: var(--bg-hover);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   outline: none;
   cursor: pointer;
   position: relative;
@@ -106,10 +106,10 @@
 
 .player-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
 
-#player-cover { width: 52px; height: 52px; border-radius: 4px; object-fit: cover; background: var(--bg-elevated); flex-shrink: 0; }
+#player-cover { width: 52px; height: 52px; border-radius: var(--radius-sm); object-fit: cover; background: var(--bg-elevated); flex-shrink: 0; }
 .cover-expand-btn {
   position: absolute; top: 0; right: 0; width: 18px; height: 18px;
-  background: rgba(0,0,0,0.6); border: none; color: #fff; font-size: 12px;
+  background: rgba(0,0,0,0.6); border: none; color: #fff; font-size: var(--fs-sm);
   border-radius: 0 4px 0 4px; cursor: pointer; display: flex;
   align-items: center; justify-content: center; opacity: 0;
   transition: opacity 0.15s; line-height: 1; padding: 0;
@@ -118,8 +118,8 @@
 .cover-expand-btn:hover { opacity: 1 !important; background: rgba(0,0,0,0.8); }
 
 .player-track-meta { display: flex; flex-direction: column; min-width: 0; }
-#player-title { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#player-artist { font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#player-title { font-size: var(--fs-base); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#player-artist { font-size: var(--fs-sm); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .player-center { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 
@@ -135,7 +135,7 @@
   align-items: center;
   justify-content: center;
   padding: 6px;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
 }
 .ctrl-btn:hover { color: var(--text-primary); background: var(--bg-hover); }
 .ctrl-btn svg { display: block; }
@@ -145,7 +145,7 @@
   color: var(--accent-text);
   width: 36px;
   height: 36px;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -159,14 +159,14 @@
 .player-right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 
 .player-cover-wrap { position: relative; flex-shrink: 0; }
-#speed-btn { font-size: 11px; font-weight: 600; letter-spacing: 0.5px; min-width: 32px; }
+#speed-btn { font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.5px; min-width: 32px; }
 #mini-player-btn { position: relative; }
 
 .volume-wrap { display: flex; align-items: center; gap: 6px; }
 #volume-btn svg { width: 18px; height: 18px; display: block; }
-#volume { width: 70px; height: 3px; -webkit-appearance: none; appearance: none; background: linear-gradient(to right, var(--accent) 0%, var(--accent) var(--vol-pct, 100%), var(--bg-hover) var(--vol-pct, 100%), var(--bg-hover) 100%); border-radius: 2px; outline: none; cursor: pointer; }
-#volume::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }
-#volume::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); border: none; }
+#volume { width: 70px; height: 3px; -webkit-appearance: none; appearance: none; background: linear-gradient(to right, var(--accent) 0%, var(--accent) var(--vol-pct, 100%), var(--bg-hover) var(--vol-pct, 100%), var(--bg-hover) 100%); border-radius: var(--radius-xs); outline: none; cursor: pointer; }
+#volume::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: var(--radius-round); background: var(--accent); }
+#volume::-moz-range-thumb { width: 12px; height: 12px; border-radius: var(--radius-round); background: var(--accent); border: none; }
 
 #queue-toggle-btn svg { width: 18px; height: 18px; display: block; }
 #queue-toggle-btn.active { color: var(--accent); }

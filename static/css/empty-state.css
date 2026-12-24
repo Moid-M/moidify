@@ -1,9 +1,9 @@
 /* ---- Shared empty / error state (js/ui/empty-state.js) ---- */
 .empty-state { padding: 48px 24px; text-align: center; }
 .empty-state-icon { display: flex; justify-content: center; margin-bottom: 14px; opacity: 0.15; color: var(--text-primary); }
-.empty-state-title { margin: 0; font-size: 16px; font-weight: 600; color: var(--text-primary); }
-.empty-state-hint { margin: 6px 0 0; font-size: 13px; color: var(--text-muted); }
+.empty-state-title { margin: 0; font-size: var(--fs-lg); font-weight: 600; color: var(--text-primary); }
+.empty-state-hint { margin: 6px 0 0; font-size: var(--fs-md); color: var(--text-muted); }
 .empty-state.is-error .empty-state-title { color: var(--danger); }
 .empty-state.is-error .empty-state-icon { opacity: 0.25; color: var(--danger); }
 .empty-state.is-compact { padding: 20px 0; }
-.empty-state.is-compact .empty-state-title { font-size: 13px; font-weight: 400; color: var(--text-muted); }
+.empty-state.is-compact .empty-state-title { font-size: var(--fs-md); font-weight: 400; color: var(--text-muted); }

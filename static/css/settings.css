@@ -1,15 +1,15 @@
 /* ---- Settings ---- */
 .settings-section { margin-bottom: 20px; }
-.settings-section h3 { font-size: 14px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); margin-bottom: 12px; }
+.settings-section h3 { font-size: var(--fs-base); text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); margin-bottom: 12px; }
 .color-grid { display: flex; gap: 10px; flex-wrap: wrap; }
-.color-swatch { width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--border); cursor: pointer; transition: 0.15s; }
+.color-swatch { width: 40px; height: 40px; border-radius: var(--radius-round); border: 3px solid var(--border); cursor: pointer; transition: 0.15s; }
 .color-swatch:hover { transform: scale(1.15); }
 .color-swatch.active { border-color: var(--text-primary); }
 .color-custom-wrap { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
-.color-custom-wrap input[type="color"] { width: 40px; height: 40px; border: none; border-radius: 50%; cursor: pointer; background: none; padding: 0; }
+.color-custom-wrap input[type="color"] { width: 40px; height: 40px; border: none; border-radius: var(--radius-round); cursor: pointer; background: none; padding: 0; }
 .color-custom-wrap input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
 
-.color-custom-wrap input[type="color"]::-webkit-color-swatch { border: 2px solid var(--text-muted); border-radius: 50%; }
+.color-custom-wrap input[type="color"]::-webkit-color-swatch { border: 2px solid var(--text-muted); border-radius: var(--radius-round); }
 
 .toggle-row {
   display: flex; align-items: center; justify-content: space-between;
@@ -17,12 +17,12 @@
 }
 .toggle-row input[type="checkbox"] { display: none; }
 .toggle-slider {
-  width: 44px; height: 24px; border-radius: 12px; background: var(--text-muted);
+  width: 44px; height: 24px; border-radius: var(--radius-lg); background: var(--text-muted);
   position: relative; transition: 0.2s; flex-shrink: 0;
 }
 .toggle-slider::after {
   content: ''; position: absolute; top: 3px; left: 3px;
-  width: 18px; height: 18px; border-radius: 50%; background: #fff;
+  width: 18px; height: 18px; border-radius: var(--radius-round); background: #fff;
   transition: 0.2s;
 }
 .toggle-row input:checked + .toggle-slider { background: var(--accent); }
@@ -30,7 +30,7 @@
 /* ---- Scrollbar ---- */
 ::-webkit-scrollbar { width: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--bg-hover); border-radius: 4px; }
+::-webkit-scrollbar-thumb { background: var(--bg-hover); border-radius: var(--radius-sm); }
 ::-webkit-scrollbar-thumb:hover { background: #555; }
 
 /* ---- Seek progress fill (accent for played portion) ---- */
@@ -44,11 +44,11 @@
   right: -4px;
   background: var(--accent);
   color: var(--accent-text);
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   font-weight: 700;
   min-width: 16px;
   height: 16px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -84,7 +84,7 @@
   border-left: 3px solid transparent;
   border-radius: 0;
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 500;
   background: transparent;
   color: var(--text-secondary);
@@ -147,7 +147,7 @@
   width: 6px;
   height: 120px;
   background: var(--bg-hover);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   outline: none;
   cursor: pointer;
   margin: 0 auto;
@@ -156,19 +156,19 @@
   -webkit-appearance: none;
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: var(--accent);
   cursor: pointer;
 }
 .eq-band input[type="range"]::-moz-range-thumb {
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: var(--accent);
   border: none;
   cursor: pointer;
 }
-.eq-band .eq-label { font-size: 9px; color: var(--text-muted); white-space: nowrap; }
+.eq-band .eq-label { font-size: var(--fs-2xs); color: var(--text-muted); white-space: nowrap; }
 .eq-presets {
   display: flex;
   flex-wrap: wrap;
@@ -178,11 +178,11 @@
 .eq-preset-btn {
   padding: 4px 12px;
   border: 1px solid var(--text-muted);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   transition: 0.15s;
 }
 .eq-preset-btn:hover { border-color: var(--text-primary); color: var(--text-primary); }
@@ -196,7 +196,7 @@
   -webkit-appearance: none;
   appearance: none;
   background: var(--bg-hover);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   outline: none;
   cursor: pointer;
 }
@@ -204,13 +204,13 @@
   -webkit-appearance: none;
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: var(--accent);
 }
 .crossfade-wrap input[type="range"]::-moz-range-thumb {
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: var(--accent);
   border: none;
 }
@@ -224,12 +224,12 @@
   border-bottom: 1px solid var(--player-border);
 }
 .anim-toggle-row:last-child { border-bottom: none; }
-.anim-toggle-row span { font-size: 14px; color: var(--text-secondary); }
+.anim-toggle-row span { font-size: var(--fs-base); color: var(--text-secondary); }
 .toggle-switch {
   width: 44px;
   height: 24px;
   background: var(--text-muted);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   cursor: pointer;
   position: relative;
   transition: 0.2s;
@@ -244,7 +244,7 @@
   left: 3px;
   width: 18px;
   height: 18px;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: #fff;
   transition: 0.2s;
 }
@@ -255,11 +255,11 @@
 .anim-speed-btn {
   padding: 6px 14px;
   border: 1px solid var(--text-muted);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   transition: 0.15s;
 }
 .anim-speed-btn:hover { border-color: var(--text-primary); color: var(--text-primary); }
@@ -272,9 +272,9 @@
   border: none;
   color: var(--danger);
   cursor: pointer;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   padding: 2px 8px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
 }
 .sleep-cancel-btn:hover { background: var(--accent-dim); }
 .queue-section { padding-bottom: 8px; }

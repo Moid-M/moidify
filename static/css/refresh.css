@@ -307,7 +307,7 @@ body.light-mode #player-bar {
   height: 16px;
   gap: 12px;
 }
-.player-center .player-seek-bar span { min-width: 42px; font-size: 11px; }
+.player-center .player-seek-bar span { min-width: 42px; font-size: var(--fs-xs); }
 
 /* Progress fill — the track was flat grey before, so playback position was
    only readable from the wave overlay on hover. */
@@ -348,7 +348,7 @@ body.light-mode .ctrl-btn:hover { background: rgba(0, 0, 0, 0.07); }
   transform: translateX(-50%);
   width: 4px;
   height: 4px;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: var(--accent);
 }
 
@@ -364,7 +364,7 @@ body.light-mode .ctrl-btn:hover { background: rgba(0, 0, 0, 0.07); }
 .play-btn:active { transform: scale(0.94); }
 
 #speed-btn {
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 5px 9px;
   min-width: 36px;
   font-variant-numeric: tabular-nums;
@@ -373,7 +373,7 @@ body.light-mode .ctrl-btn:hover { background: rgba(0, 0, 0, 0.07); }
 #player-cover {
   width: 56px;
   height: 56px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   transition: transform 0.3s cubic-bezier(0.2, 0.7, 0.3, 1), box-shadow 0.3s ease;
 }
 .player-cover-wrap:hover #player-cover {
@@ -403,7 +403,7 @@ body.light-mode .ctrl-btn:hover { background: rgba(0, 0, 0, 0.07); }
   bottom: calc(100% + 6px);
   z-index: 3;
   text-align: center;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--text-secondary);
   background: var(--bg-elevated);
   border: 1px solid var(--border);
@@ -499,7 +499,7 @@ body.light-mode .ctrl-btn:hover { background: rgba(0, 0, 0, 0.07); }
 #content::-webkit-scrollbar-track { background: transparent; }
 #content::-webkit-scrollbar-thumb {
   background: #3a3a3a;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 2px solid transparent;
   background-clip: padding-box;
 }

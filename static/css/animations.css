@@ -5,24 +5,24 @@
 }
 .vinyl-spin { animation: spin var(--vinyl-speed, 4s) linear infinite; }
 .vinyl-spin-slow { animation: spin 8s linear infinite; }
-#queue-cover.vinyl-spin, .queue-cover-wrap.vinyl-spin #queue-cover { border-radius: 50%; }
+#queue-cover.vinyl-spin, .queue-cover-wrap.vinyl-spin #queue-cover { border-radius: var(--radius-round); }
 /* CD disc appearance when spinning */
 .queue-cover-wrap.cd-hole {
   position: relative;
   display: inline-block;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   box-shadow: 0 0 20px rgba(0,0,0,0.5), inset 0 0 30px rgba(0,0,0,0.3);
   overflow: hidden;
 }
 .queue-cover-wrap.cd-hole #queue-cover {
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   display: block;
 }
 .queue-cover-wrap.cd-hole::before {
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: linear-gradient(
     135deg,
     rgba(255,255,255,0.15) 0%,
@@ -41,7 +41,7 @@
   width: 18%;
   height: 18%;
   transform: translate(-50%, -50%);
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: var(--bg);
   border: 2px solid rgba(255,255,255,0.15);
   box-shadow: inset 0 0 4px rgba(0,0,0,0.5), 0 0 3px rgba(255,255,255,0.1);
@@ -65,7 +65,7 @@
   display: block;
   width: 3px;
   background: var(--accent);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   animation: eq-bar 0.5s ease-in-out infinite alternate;
 }
 .eq-anim span:nth-child(1) { animation-delay: 0s; }

@@ -43,6 +43,8 @@ button, input, select, textarea { font: inherit; }
   --fs-3xl: 28px;   /* page titles */
   --fs-4xl: 40px;   /* hero / display */
   --fs-5xl: 48px;   /* hero title at wide viewports */
+  /* Relative step: duet/overlap lyric lines sit slightly behind the line they pair with. */
+  --fs-overlap: 0.85em;
   /* ---- Radius scale ---- */
   --radius-xs: 2px;
   --radius-sm: 4px;
